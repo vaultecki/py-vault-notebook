@@ -27,7 +27,17 @@ components under their own licenses, see
 [Qt WebEngine licensing](https://doc.qt.io/qt-6/qtwebengine-licensing.html).
 
 The app also runs [git](https://git-scm.com/) (GPL-2.0-only) as a separate
-program. It is not distributed with VaultNotebook.
+program. Only the Flatpak contains it.
+
+## The Flatpak package
+
+The Flatpak contains VaultNotebook, git and the Python packages listed above. It
+uses PySide6 and Qt from
+[io.qt.PySide.BaseApp](https://github.com/flathub/io.qt.PySide.BaseApp) and the KDE
+runtime. The package as a whole is distributed under the terms of the GPL version 3.
+The license texts are in `/app/share/licenses` inside the package. The
+[manifest](flatpak/io.github.vaultecki.VaultNotebook.yaml) lists the exact source of
+every component.
 
 ## Distributing a packaged version
 

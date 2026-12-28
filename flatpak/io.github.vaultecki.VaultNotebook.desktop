@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=VaultNotebook
+Comment=Desktop wiki for your own notes
+Comment[de]=Desktop-Wiki für eigene Notizen
+Exec=vaultnotebook
+Icon=io.github.vaultecki.VaultNotebook
+Terminal=false
+Categories=Office;
+Keywords=notes;wiki;asciidoc;git;
+StartupWMClass=io.github.vaultecki.VaultNotebook

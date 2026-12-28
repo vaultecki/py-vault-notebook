@@ -12,6 +12,7 @@
 
 ### Added
 - Logo
+- Flatpak package, built automatically for every release
 - Manual, opened with the new button *Help*
 
 ### Fixed

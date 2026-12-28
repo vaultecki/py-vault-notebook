@@ -90,6 +90,19 @@ jobs:
             echo "License folders:"
             ls /app/share/licenses /app/share/licenses/*
           '
+      - name: Get the source code of the GPL components
+        run: |
+          mkdir manifests
+          for name in manifest manifest-base-1 manifest-base-2; do
+            flatpak run --command=cat "$APP_ID" "/app/$name.json" > "manifests/$name.json"
+          done
+          python3 flatpak/get_sources.py sources manifests/*.json
+          ls -l sources
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sources
+          path: sources
+          if-no-files-found: error
       - name: Run the test suite inside the package
         run: |
           # Outside of the source folder, so that the installed code is tested
@@ -124,15 +137,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: flatpak
-      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
-          path: source
-      - name: Get the source code of the git version in the package
-        run: |
-          url=$(grep -oE 'https://.*/git-[0-9.]+\.tar\.xz' source/flatpak/*.yaml)
-          sum=$(grep -A1 -F "$url" source/flatpak/*.yaml | grep -oE '[0-9a-f]{64}')
-          curl -sSfLO "$url"
-          echo "$sum  $(basename "$url")" | sha256sum -c
+          name: sources
+          path: sources
       - name: Attach the package to the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -140,4 +148,4 @@ jobs:
         run: |
           mv VaultNotebook*.flatpak "VaultNotebook-${TAG#v}-x86_64.flatpak"
           sha256sum VaultNotebook-*.flatpak > "VaultNotebook-${TAG#v}-x86_64.flatpak.sha256"
-          gh release upload "$TAG" VaultNotebook-* git-*.tar.xz --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" VaultNotebook-* sources/* --repo "$GITHUB_REPOSITORY"

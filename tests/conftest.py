@@ -29,6 +29,8 @@ def isolated_home(tmp_path, monkeypatch):
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    # If this is set, git ignores the HOME above
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(home / ".gitconfig"))
     for role in ("AUTHOR", "COMMITTER"):
         monkeypatch.delenv(f"GIT_{role}_NAME", raising=False)
         monkeypatch.delenv(f"GIT_{role}_EMAIL", raising=False)
@@ -54,7 +56,7 @@ def wait_until(condition, timeout_ms=8000):
 
 def make_vault(path, files):
     path.mkdir(parents=True)
-    repo = git.Repo.init(path)
+    repo = git.Repo.init(path, initial_branch="main")
     for name, text in files.items():
         target = path / name
         target.parent.mkdir(parents=True, exist_ok=True)

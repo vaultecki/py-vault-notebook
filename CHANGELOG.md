@@ -1,6 +1,6 @@
 # Changelog - VaultNotebook
 
-## Unreleased
+## Version 0.4.0 - 2026-12-28
 
 ### Added
 - The status bar always shows the state of the sync, for example *Server not reachable*,

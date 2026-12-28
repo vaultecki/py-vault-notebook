@@ -41,6 +41,12 @@
   <url type="bugtracker">https://github.com/vaultecki/py-vault-notebook/issues</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.0" date="2026-12-28">
+      <url>https://github.com/vaultecki/py-vault-notebook/releases/tag/v0.4.0</url>
+      <description>
+        <p>Better protection against data loss, and the state of the sync is always visible.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-28">
       <url>https://github.com/vaultecki/py-vault-notebook/releases/tag/v0.3.0</url>
     </release>

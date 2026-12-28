@@ -14,7 +14,7 @@ from collections.abc import Callable
 
 from PySide6 import QtCore, QtGui, QtWebEngineCore, QtWebEngineWidgets, QtWidgets
 
-from vaultnotebook import background, converter, graphview, templates, wikipages
+from vaultnotebook import background, converter, graphview, safewrite, templates, wikipages
 from vaultnotebook.gitcontroller import GitController
 from vaultnotebook.newfiledialog import NewFileDialog
 from vaultnotebook.projects import ProjectManager
@@ -29,6 +29,13 @@ FILE_POLICY = (
 )
 # Qt cannot show longer pages, measured as a URL
 MAX_CONTENT_LENGTH = 2_000_000
+
+# Files that run something when they are opened
+PROGRAMS = (
+    *(".appimage", ".bat", ".cmd", ".com", ".cpl", ".desktop", ".exe", ".hta", ".jar", ".js"),
+    *(".jse", ".lnk", ".msc", ".msi", ".pif", ".ps1", ".py", ".pyw", ".reg", ".run", ".scr"),
+    *(".sh", ".url", ".vbe", ".vbs", ".wsf", ".wsh"),
+)
 
 MANUAL_FILE = pathlib.Path(__file__).resolve().parent / "data" / "manual" / "manual.adoc"
 
@@ -101,7 +108,13 @@ class NotebookPage(QtWebEngineCore.QWebEnginePage):
 
 
 class PageController(QtCore.QObject):
-    """Loads pages of the current project into the web view and follows links."""
+    """Loads pages of the current project into the web view and follows links.
+
+    Signals:
+        message: Something the user should know (str)
+    """
+
+    message = QtCore.Signal(str)
 
     def __init__(
         self, window: QtWidgets.QWidget, projects: ProjectManager, git: GitController
@@ -187,31 +200,32 @@ class PageController(QtCore.QObject):
             "jpeg",
             "gif",
             "bmp",
+            "webp",
         ]:
             logger.info(f"Opening file in webview: {full_file_path}")
             self._cancel_conversion()
             self.web_page.load(base_url)
             return
 
-        if file_extension in ["pdf", "ppt", "doc", "docx"]:
-            logger.info(f"Opening file externally: {full_file_path}")
-            self.on_external_url(base_url)
-            return
-
         # Handle AsciiDoc files
         if file_extension in ["adoc", "asciidoc"]:
             logger.info(f"Loading asciidoc page {full_file_path}")
-            self.current_file_name = file_name
 
             try:
                 text_in = full_file_path.read_text(encoding="utf-8")
             except FileNotFoundError:
-                logger.warning(f"File {full_file_path} not found, creating new")
+                if file_name != self.projects.index_file:
+                    # Creating it again would undo that it was deleted on another computer
+                    logger.warning(f"File {full_file_path} not found, showing the start page")
+                    self.message.emit(f"The page {file_name} does not exist any more")
+                    self.load_page()
+                    return
+
+                logger.warning(f"Start page {full_file_path} not found, creating new")
                 text_in = "== Empty page\n"
 
                 try:
-                    full_file_path.parent.mkdir(parents=True, exist_ok=True)
-                    full_file_path.write_text(text_in, encoding="utf-8")
+                    safewrite.write_text(full_file_path, text_in)
                     self.git.add_file(file_name)
                 except OSError as e:
                     logger.error(f"Problem writing new file {full_file_path}: {e}")
@@ -226,7 +240,22 @@ class PageController(QtCore.QObject):
                 )
                 return
 
+            self.current_file_name = file_name
             self._show_converted(text_in, base_url)
+            return
+
+        if full_file_path.suffix.lower() in PROGRAMS:
+            # A project may come from somebody else, and one click would start it
+            logger.warning(f"Not opening a program: {full_file_path}")
+            QtWidgets.QMessageBox.warning(
+                self._window,
+                "File not opened",
+                f"'{file_name}' may be a program. For your safety it is not opened from here.",
+            )
+            return
+
+        logger.info(f"Opening file externally: {full_file_path}")
+        self.on_external_url(base_url)
 
     def _show_without_scripts(self, path: pathlib.Path, url: QtCore.QUrl) -> None:
         """Show an HTML or SVG file. Its scripts could read other local files.
@@ -384,10 +413,15 @@ class PageController(QtCore.QObject):
         Args:
             url: External URL to open
         """
+        question = (
+            f"Are you sure you want to open the URL '{url.toString()}' in an external browser?"
+        )
+        if url.isLocalFile():
+            question = f"Do you want to open the file '{url.fileName()}' in another program?"
         reply = QtWidgets.QMessageBox.question(
             self._window,
             "Open external link",
-            f"Are you sure you want to open the URL '{url.toString()}' in an external browser?",
+            question,
             QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No,
             QtWidgets.QMessageBox.StandardButton.No,
         )
@@ -455,7 +489,7 @@ class PageController(QtCore.QObject):
                         initial_content = templates.get_template(template_name, url_path.stem)
 
                         # Write file
-                        url_path.write_text(initial_content, encoding="utf-8")
+                        safewrite.write_text(url_path, initial_content)
                         logger.info(f"Created new file from template '{template_name}': {url_path}")
 
                         # Add to git

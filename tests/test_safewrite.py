@@ -90,3 +90,8 @@ def test_atomic_write_syncs_parent_directory(tmp_path, monkeypatch):
     # so an error with the folder is no failure
     assert synced == [(False, False), (True, True)]
     assert path.read_text() == "new"
+
+
+def test_line_endings_are_the_same_on_all_systems(tmp_path):
+    safewrite.write_text(tmp_path / "a.adoc", "one\ntwo\n")
+    assert (tmp_path / "a.adoc").read_bytes() == b"one\ntwo\n"

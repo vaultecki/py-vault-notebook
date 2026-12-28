@@ -13,7 +13,9 @@ import uuid
 def write_text(path: pathlib.Path, text: str) -> None:
     """Replace the content of a text file in one step.
 
-    After a crash or power failure there is either the old or the new file.
+    After a crash or power failure there is either the old or the new file. Lines end the
+    same way on all systems. Otherwise a page edited on Windows and Linux would change
+    completely every time.
 
     Raises:
         OSError: If writing fails. The old file is unchanged then
@@ -27,7 +29,7 @@ def write_text(path: pathlib.Path, text: str) -> None:
 
     temporary = path.with_name(f".{uuid.uuid4().hex}.tmp")
     try:
-        with temporary.open("x", encoding="utf-8") as file:
+        with temporary.open("x", encoding="utf-8", newline="\n") as file:
             file.write(text)
             file.flush()
             os.fsync(file.fileno())

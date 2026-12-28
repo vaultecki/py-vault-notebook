@@ -636,3 +636,50 @@ def test_switch_project_during_sync(window, tmp_path, monkeypatch):
     assert new.repo.head.commit.summary == "Update file index.asciidoc"
     assert old.repo.head.commit == head
     assert not new.repo.remotes
+
+
+def test_deleted_page_is_not_created_again(window, isolated_home, tmp_path):
+    window.close()
+    config = isolated_home / ".config/ThaNote/config.json"
+    data = json.loads(config.read_text())
+    data["projects"]["vault"]["last_ascii_file"] = "sub/deleted.adoc"
+    config.write_text(json.dumps(data))
+    notebook = main.Notebook()
+    try:
+        head = notebook.git.repo.repo.head.commit
+        assert wait_until(lambda: heading(notebook) == "Index")
+        assert "sub/deleted.adoc" in notebook.statusBar().currentMessage()
+        assert notebook.pages.current_file_name == "index.asciidoc"
+        assert not (tmp_path / "vault/sub/deleted.adoc").exists()
+        assert notebook.git.repo.repo.head.commit == head
+    finally:
+        notebook.close()
+
+
+def test_missing_start_page_is_created(window, tmp_path):
+    (tmp_path / "vault/index.asciidoc").unlink()
+    window.pages.load_page()
+    assert wait_until(lambda: heading(window) == "Empty page")
+    assert (tmp_path / "vault/index.asciidoc").read_bytes() == b"== Empty page\n"
+
+
+@pytest.mark.parametrize("name", ["a.xlsx", "a.odt", "a.PPTX", "a.zip", "a.pdf", "README"])
+def test_other_files_open_externally(window, tmp_path, monkeypatch, name):
+    questions, opened = [], []
+    yes = QMessageBox.StandardButton.Yes
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: questions.append(a[2]) or yes)
+    monkeypatch.setattr(QtGui.QDesktopServices, "openUrl", opened.append)
+    (tmp_path / "vault" / name).write_text("x")
+    window.pages.on_internal_url(QtCore.QUrl.fromLocalFile(str(tmp_path / "vault" / name)))
+    assert name in questions[0]
+    assert [url.fileName() for url in opened] == [name]
+
+
+@pytest.mark.parametrize("name", ["a.exe", "a.Desktop", "sub/a.sh"])
+def test_programs_are_not_opened(window, tmp_path, monkeypatch, name):
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: warnings.append(a[-1]))
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: pytest.fail("asked"))
+    (tmp_path / "vault" / name).write_text("x")
+    window.pages.load_page(name)
+    assert name in warnings[0]

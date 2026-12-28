@@ -7,7 +7,7 @@ import pytest
 from conftest import make_vault, wait_until, write_config
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from vaultnotebook import main
+from vaultnotebook import converter, gitconfig, historyviewer, main, newfiledialog, notegit
 
 QMessageBox = QtWidgets.QMessageBox
 FILES = {
@@ -34,7 +34,7 @@ def window(app, tmp_path, isolated_home):
 
 def js(notebook, code):
     result = []
-    notebook.web_page.runJavaScript(code, result.append)
+    notebook.pages.web_page.runJavaScript(code, result.append)
     wait_until(lambda: result, 2000)
     return result[0] if result else None
 
@@ -52,22 +52,24 @@ def test_navigation_subfolder_back_and_edit(window):
     assert wait_until(lambda: heading(window) == "PageA")
     click(window, "B")
     assert wait_until(lambda: heading(window) == "PageB")
-    assert window.current_file_name == "sub/b.adoc"
-    window.on_back_btn()
+    assert window.pages.current_file_name == "sub/b.adoc"
+    window.pages.go_back()
     assert wait_until(lambda: heading(window) == "PageA")
-    assert wait_until(lambda: window.current_file_name == "sub/a.adoc", 2000)
-    assert "a.adoc" in window.breadcrumb.text()
+    assert wait_until(lambda: window.pages.current_file_name == "sub/a.adoc", 2000)
+    assert "a.adoc" in window.pages.breadcrumb.text()
 
 
 def test_root_relative_link_still_works(window):
-    window.load_page("sub/a.adoc")
+    window.pages.load_page("sub/a.adoc")
     assert wait_until(lambda: heading(window) == "PageA")
     click(window, "C")
     assert wait_until(lambda: heading(window) == "PageC")
 
 
 def test_anchor_stays_on_page(window, monkeypatch):
-    monkeypatch.setattr(main.NewFileDialog, "exec", lambda self: pytest.fail("dialog opened"))
+    monkeypatch.setattr(
+        newfiledialog.NewFileDialog, "exec", lambda self: pytest.fail("dialog opened")
+    )
     click(window, "jump")
     assert wait_until(lambda: js(window, "location.hash") == "#sec", 2000)
     assert heading(window) == "Index"
@@ -79,32 +81,32 @@ def test_back_after_edit_shows_current_text(window, tmp_path):
     window.edit_page_window.on_save_changes()
     window.edit_page_window.close()
     assert wait_until(lambda: heading(window) == "Edited")
-    window.load_page("sub/a.adoc")
+    window.pages.load_page("sub/a.adoc")
     assert wait_until(lambda: heading(window) == "PageA")
-    window.on_back_btn()
+    window.pages.go_back()
     assert wait_until(lambda: heading(window) == "Edited")
-    assert window.repo.repo.head.commit.message == "Update file index.asciidoc"
+    assert window.git.repo.repo.head.commit.message == "Update file index.asciidoc"
 
 
 def test_graph_renders_and_navigates(window):
-    window.on_show_graph_view()
+    window.pages.show_graph()
     assert wait_until(lambda: js(window, "document.querySelectorAll('circle').length") == 4)
     js(window, "openPage('sub/b.adoc')")
     assert wait_until(lambda: heading(window) == "PageB")
 
 
 def test_commit_browser_can_be_reopened(window, app):
-    window.on_show_commits()
-    window.commit_browser.close()
+    window.git.show_commits()
+    window.git.commit_browser.close()
     app.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
-    window.on_show_commits()
-    assert window.commit_browser.isVisible()
+    window.git.show_commits()
+    assert window.git.commit_browser.isVisible()
 
 
 def test_history_signal_opens_dialog(window, monkeypatch):
     opened = []
     monkeypatch.setattr(
-        main.historyviewer.HistoryViewerDialog,
+        historyviewer.HistoryViewerDialog,
         "exec",
         lambda self: opened.append((self.file_path, len(self.commits))),
     )
@@ -116,19 +118,19 @@ def test_history_signal_opens_dialog(window, monkeypatch):
 def test_git_config_dialog_loads(window, monkeypatch):
     names = []
     monkeypatch.setattr(
-        main.gitconfig.GitConfigDialog,
+        gitconfig.GitConfigDialog,
         "exec",
         lambda self: names.append(self.user_name_edit.text()),
     )
     monkeypatch.setattr(QMessageBox, "critical", lambda *a: pytest.fail(a[-1]))
-    window.on_show_git_config()
+    window.git.show_config()
     assert names == ["Test"]
 
 
 def test_switch_project(window):
     window.project_drop_down.setCurrentText("other")
     assert wait_until(lambda: heading(window) == "Other")
-    assert window.repo.project_path.endswith("other")
+    assert window.git.repo.project_path.endswith("other")
 
 
 def test_create_project_switches_to_it(window, tmp_path, monkeypatch, isolated_home):
@@ -138,8 +140,8 @@ def test_create_project_switches_to_it(window, tmp_path, monkeypatch, isolated_h
     )
     window.create_new_project()
     assert window.project_drop_down.currentText() == "fresh"
-    assert window.repo.project_path == str(tmp_path / "fresh")
-    assert window.repo.list_all_files() == [".gitignore", "index.asciidoc"]
+    assert window.git.repo.project_path == str(tmp_path / "fresh")
+    assert window.git.repo.list_all_files() == [".gitignore", "index.asciidoc"]
     assert wait_until(lambda: heading(window) == "New project fresh")
     saved = json.loads((isolated_home / ".config/ThaNote/config.json").read_text())
     assert "fresh" in saved["projects"]
@@ -176,7 +178,7 @@ def test_failed_save_keeps_editor_open(window, monkeypatch):
     def broken(_text):
         raise ValueError("syntax")
 
-    monkeypatch.setattr(main.converter, "text_2_html", broken)
+    monkeypatch.setattr(converter, "text_2_html", broken)
     assert not editor.close()
     assert editor.isVisible()
     assert editor.text_field.toPlainText() == "unsaved"
@@ -191,7 +193,7 @@ def test_cancel_keeps_editor_open(window, monkeypatch):
 
 
 def test_dropped_image_link_is_relative_to_document(window, tmp_path, monkeypatch):
-    window.load_page("sub/a.adoc")
+    window.pages.load_page("sub/a.adoc")
     window.on_click_edit_page()
     source = tmp_path / "pic.png"
     source.write_bytes(b"x")
@@ -202,7 +204,7 @@ def test_dropped_image_link_is_relative_to_document(window, tmp_path, monkeypatc
     )
     window.edit_page_window._handle_image_drop(str(source))
     assert "image:../img/pic.png[]" in window.edit_page_window.text_field.toPlainText()
-    assert "img/pic.png" in window.repo.list_all_files()
+    assert "img/pic.png" in window.git.repo.list_all_files()
 
 
 def test_text_can_still_be_dropped(window):
@@ -222,7 +224,7 @@ def test_text_can_still_be_dropped(window):
 
 
 def test_unused_editor_keeps_saved_geometry(window, isolated_home):
-    window.data["edit_window_geometry"] = [10, 20, 640, 480]
+    window.projects.data["edit_window_geometry"] = [10, 20, 640, 480]
     window.close()
     saved = json.loads((isolated_home / ".config/ThaNote/config.json").read_text())
     assert saved["edit_window_geometry"] == [10, 20, 640, 480]
@@ -237,7 +239,7 @@ def test_pdf_export(window, tmp_path, monkeypatch):
         return str(target), ""
 
     monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", choose)
-    window.on_export_pdf()
+    window.pages.export_pdf()
     assert suggested[0].endswith("_index.pdf")
     assert wait_until(lambda: target.exists() and target.read_bytes().startswith(b"%PDF"))
 
@@ -252,10 +254,10 @@ def test_loading_a_document_is_not_a_change(window):
 
 def test_content_gets_the_space_in_large_windows(window):
     window.resize(1330, 1370)
-    history = main.historyviewer.HistoryViewerDialog(window.repo, "index.asciidoc", window)
+    history = historyviewer.HistoryViewerDialog(window.git.repo, "index.asciidoc", window)
     history.resize(1330, 970)
     history.show()
-    assert wait_until(lambda: window.web_engine_view.height() > 1100, 2000)
+    assert wait_until(lambda: window.pages.web_engine_view.height() > 1100, 2000)
     assert wait_until(lambda: history.tab_widget.height() > 800, 2000)
     history.close()
 
@@ -264,30 +266,30 @@ def test_breadcrumb_opens_folder_overview(window, tmp_path):
     folder = tmp_path / "vault/sub/Tür & Raum"
     folder.mkdir()
     (folder / "Maße 1.adoc").write_text("== Dims\n")
-    window.repo.add_file("sub/Tür & Raum/Maße 1.adoc")
-    window.load_page("sub/a.adoc")
+    window.git.repo.add_file("sub/Tür & Raum/Maße 1.adoc")
+    window.pages.load_page("sub/a.adoc")
     assert wait_until(lambda: heading(window) == "PageA")
 
-    window.breadcrumb.linkActivated.emit("sub")
+    window.pages.breadcrumb.linkActivated.emit("sub")
     assert wait_until(lambda: heading(window) == "sub")
     click(window, "Tür & Raum/")
     assert wait_until(lambda: heading(window) == "Tür & Raum")
-    assert 'href="sub"' in window.breadcrumb.text()
+    assert 'href="sub"' in window.pages.breadcrumb.text()
     click(window, "Maße 1.adoc")
     assert wait_until(lambda: heading(window) == "Dims")
-    window.breadcrumb.linkActivated.emit(".")
+    window.pages.breadcrumb.linkActivated.emit(".")
     assert wait_until(lambda: heading(window) == "Index")
 
 
 def test_breadcrumb_prefers_index_page(window, tmp_path):
     (tmp_path / "vault/sub/index.adoc").write_text("== SubIndex\n")
-    window.breadcrumb.linkActivated.emit("sub")
+    window.pages.breadcrumb.linkActivated.emit("sub")
     assert wait_until(lambda: heading(window) == "SubIndex")
 
 
 def test_edit_and_remove_remote(window, monkeypatch):
-    window.repo.add_remote("origin", "/tmp/a.git")
-    dialog = main.gitconfig.GitConfigDialog(window.repo, window)
+    window.git.repo.add_remote("origin", "/tmp/a.git")
+    dialog = gitconfig.GitConfigDialog(window.git.repo, window)
     warnings = []
     monkeypatch.setattr(QMessageBox, "warning", lambda *a: warnings.append(a[-1]))
     monkeypatch.setattr(QMessageBox, "information", lambda *a: None)
@@ -299,32 +301,32 @@ def test_edit_and_remove_remote(window, monkeypatch):
         remote_dialog.url_edit.setText("/tmp/b.git")
         return QtWidgets.QDialog.DialogCode.Accepted
 
-    monkeypatch.setattr(main.gitconfig.RemoteEditDialog, "exec", edit)
+    monkeypatch.setattr(gitconfig.RemoteEditDialog, "exec", edit)
     dialog.remotes_table.selectRow(0)
     dialog.on_edit_remote()
-    assert window.repo.get_remotes() == [{"name": "origin", "url": "/tmp/b.git"}]
+    assert window.git.repo.get_remotes() == [{"name": "origin", "url": "/tmp/b.git"}]
     dialog.remotes_table.selectRow(0)
     dialog.on_remove_remote()
-    assert window.repo.get_remotes() == []
+    assert window.git.repo.get_remotes() == []
 
 
 def test_sync_status_is_shown_and_explained(window, monkeypatch):
-    state = main.notegit.SyncState
-    assert wait_until(lambda: window.sync_button.text() == state.NO_REMOTE.value)
-    window.repo._set_status(main.notegit.SyncStatus(state.OFFLINE, "origin: <b>timeout"))
-    assert window.sync_button.text() == "⚠ Server not reachable"
+    state = notegit.SyncState
+    assert wait_until(lambda: window.git.sync_button.text() == state.NO_REMOTE.value)
+    window.git.repo._set_status(notegit.SyncStatus(state.OFFLINE, "origin: <b>timeout"))
+    assert window.git.sync_button.text() == "⚠ Server not reachable"
     shown = []
     synced = []
     monkeypatch.setattr(QMessageBox, "exec", lambda box: shown.append(box.informativeText()))
-    monkeypatch.setattr(window.repo, "sync", lambda: synced.append(1))
-    window.sync_button.click()
+    monkeypatch.setattr(window.git.repo, "sync", lambda: synced.append(1))
+    window.git.sync_button.click()
     assert shown == ["origin: <b>timeout"]
     assert not synced
-    window.repo._set_status(main.notegit.SyncStatus(state.SYNCED))
-    window.sync_button.click()
+    window.git.repo._set_status(notegit.SyncStatus(state.SYNCED))
+    window.git.sync_button.click()
     assert synced
-    window.repo._set_status(main.notegit.SyncStatus(state.RUNNING))
-    assert not window.sync_button.isEnabled()
+    window.git.repo._set_status(notegit.SyncStatus(state.RUNNING))
+    assert not window.git.sync_button.isEnabled()
 
 
 def test_failed_commit_is_reported_on_save(window, tmp_path, monkeypatch):
@@ -343,12 +345,12 @@ def test_failed_commit_is_reported_on_save(window, tmp_path, monkeypatch):
     save("== Two\n")
     assert len(warnings) == 1
     assert "index.asciidoc" in warnings[0]
-    assert window.sync_button.text() == "⚠ Changes not committed"
+    assert window.git.sync_button.text() == "⚠ Changes not committed"
 
     lock.unlink()
     save("== Three\n")
-    assert wait_until(lambda: window.repo.status.state is main.notegit.SyncState.NO_REMOTE)
-    assert not window.repo.repo.is_dirty()
+    assert wait_until(lambda: window.git.repo.status.state is notegit.SyncState.NO_REMOTE)
+    assert not window.git.repo.repo.is_dirty()
     lock.touch()
     save("== Four\n")
     assert len(warnings) == 2
@@ -360,7 +362,7 @@ def test_logo_is_a_valid_icon(app):
 
 
 def test_manual_is_complete(window):
-    window.on_show_manual()
+    window.pages.show_manual()
     assert wait_until(lambda: heading(window) == "VaultNotebook manual")
     images = "[...document.images].filter(i => i.complete && i.naturalWidth).length"
     assert wait_until(lambda: js(window, images) == 4)
@@ -369,12 +371,12 @@ def test_manual_is_complete(window):
         "!document.getElementById(a.hash.slice(1))).length"
     )
     assert js(window, broken) == 0
-    window.on_back_btn()
+    window.pages.go_back()
     assert wait_until(lambda: heading(window) == "Index")
 
 
 def test_manual_fits_the_window(window):
-    window.on_show_manual()
+    window.pages.show_manual()
     assert wait_until(lambda: heading(window) == "VaultNotebook manual")
     root = "document.documentElement"
     assert wait_until(lambda: js(window, f"{root}.scrollWidth <= {root}.clientWidth"), 2000)
@@ -383,7 +385,32 @@ def test_manual_fits_the_window(window):
 def test_broken_config_is_kept(window, isolated_home):
     folder = isolated_home / ".config/ThaNote"
     (folder / "config.json").write_text('{"projects": {"va')
-    window.read_config()
-    window.write_config()
+    window.projects.read_config()
+    window.projects.write_config()
     assert (folder / "config.json.broken").read_text() == '{"projects": {"va'
     assert json.loads((folder / "config.json").read_text()) == {}
+
+
+@pytest.mark.parametrize("label", ["🔎", "🔧", "📊", "Help", "Commits"])
+def test_buttons_are_connected(window, label):
+    window.search.search_box.setCurrentText("PageC")
+    buttons = window.centralWidget().findChildren(QtWidgets.QPushButton)
+    next(button for button in buttons if button.text() == label).click()
+    if label == "Commits":
+        assert window.git.commit_browser.isVisible()
+        return
+    expected = {
+        "🔎": "sub/c.adoc",
+        "🔧": "Orphaned files",
+        "📊": "index",
+        "Help": "VaultNotebook manual",
+    }[label]
+    assert wait_until(lambda: expected in (js(window, "document.body.textContent") or ""))
+
+
+def test_search_result_opens_the_page(window):
+    window.search.search_box.setCurrentText("PageC")
+    window.search.search_all()
+    assert wait_until(lambda: heading(window).startswith("Results"))
+    click(window, "sub/c.adoc")
+    assert wait_until(lambda: heading(window) == "PageC")

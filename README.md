@@ -160,7 +160,12 @@ The tests need no display and use neither your settings nor your notes.
 
 | File in `vaultnotebook/` | Content |
 |---|---|
-| `main.py` | Main window, projects, navigation |
+| `main.py` | Main window, coordinates the parts below |
+| `projects.py` | Projects and settings |
+| `pagecontroller.py` | Showing pages, links, breadcrumb, PDF export |
+| `searchcontroller.py` | Search box |
+| `gitcontroller.py` | Opening the repository, sync state, git dialogs |
+| `newfiledialog.py` | Dialog for new pages |
 | `editpage.py` | Editor |
 | `notegit.py` | Git access, sync in a background thread |
 | `converter.py` | AsciiDoc conversion |

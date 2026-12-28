@@ -140,6 +140,12 @@ def load_document(
 ├── tests/               # Test suite
 └── vaultnotebook/
     ├── main.py          # Main window and start of the application
+    ├── projects.py      # Projects and settings
+    ├── pagecontroller.py    # Showing pages, links, breadcrumb, PDF export
+    ├── searchcontroller.py  # Search box
+    ├── gitcontroller.py # Opening the repository, sync state, git dialogs
+    ├── newfiledialog.py # Dialog for new pages
+    ├── configfile.py    # Saving the settings safely
     ├── editpage.py      # Document editor
     ├── notegit.py       # Git integration
     ├── converter.py     # Conversion of AsciiDoc to HTML
@@ -161,10 +167,15 @@ def load_document(
 ```
 QMainWindow
 └── Notebook
-    ├── NotebookPage (QWebEnginePage)
-    ├── EditPage (QWidget)
-    ├── CommitBrowserDialog (QDialog)
-    └── DocBrowserDialog (QDialog)
+    ├── ProjectManager
+    ├── GitController (QObject)
+    │   ├── NoteGit
+    │   └── CommitBrowserDialog (QDialog)
+    ├── PageController (QObject)
+    │   └── NotebookPage (QWebEnginePage)
+    ├── SearchController (QObject)
+    └── EditPage (QWidget)
+        └── DocBrowserDialog (QDialog)
 
 QObject
 └── NoteGit

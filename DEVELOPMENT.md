@@ -1,4 +1,4 @@
-# ThaNote Development Guide
+# VaultNotebook Development Guide
 
 ## Code Improvements Overview
 
@@ -14,10 +14,9 @@ This document describes the improvements made to the codebase.
 ```python
 def cleanup(self):
     self.git_thread.quit()
-    if not self.git_thread.wait(5000):  # 5 second timeout
-        logger.warning("Forcing thread termination")
-        self.git_thread.terminate()
-        self.git_thread.wait(1000)
+    if not self.git_thread.wait(SHUTDOWN_GRACE_MS):
+        self.git_worker.abort()  # stops the git process, never the thread
+        ...
 ```
 
 **Benefits**:
@@ -143,8 +142,13 @@ def load_document(
 ├── notehelper.py        # Utilities (conversion, search)
 ├── commitbrowser.py     # Commit history viewer
 ├── docbrowser.py        # Document selector
+├── historyviewer.py     # Versions of a file
+├── gitconfig.py         # Git remotes and user
+├── graphview.py         # Graph of pages and links
+├── tests/               # Test suite
 ├── requirements.txt     # Dependencies
 └── data/
+    ├── d3.min.js        # Used by graphview.py
     └── template_gitignore
 ```
 
@@ -405,5 +409,4 @@ Closes #123
 
 ---
 
-**Maintained by**: Development Team  
-**Last Updated**: 2025-01-18
+**Last Updated**: 2026-12-28

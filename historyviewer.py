@@ -1,4 +1,4 @@
-# Copyright [2025] [ecki]
+# Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
 """
@@ -30,14 +30,14 @@ class HistoryViewerDialog(QtWidgets.QDialog):
         self.file_path = file_path
         self.commits: List[Dict] = []
         
-        self.setWindowTitle(f"Versions-Historie: {file_path}")
+        self.setWindowTitle(f"Version history: {file_path}")
         self.setMinimumSize(900, 600)
 
         main_layout = QtWidgets.QVBoxLayout(self)
 
         # Info label
         info_label = QtWidgets.QLabel(
-            f"Zeigt alle Versionen von: <b>{file_path}</b>"
+            f"All versions of: <b>{file_path}</b>"
         )
         main_layout.addWidget(info_label)
 
@@ -61,7 +61,7 @@ class HistoryViewerDialog(QtWidgets.QDialog):
         button_layout = QtWidgets.QHBoxLayout()
         button_layout.addStretch()
         
-        self.close_button = QtWidgets.QPushButton("Schließen")
+        self.close_button = QtWidgets.QPushButton("Close")
         self.close_button.clicked.connect(self.accept)
         button_layout.addWidget(self.close_button)
         
@@ -78,7 +78,7 @@ class HistoryViewerDialog(QtWidgets.QDialog):
         widget = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(widget)
         
-        label = QtWidgets.QLabel("Versionen:")
+        label = QtWidgets.QLabel("Versions:")
         layout.addWidget(label)
         
         self.commit_list = QtWidgets.QListWidget()
@@ -86,8 +86,8 @@ class HistoryViewerDialog(QtWidgets.QDialog):
         layout.addWidget(self.commit_list)
         
         # Compare button
-        self.compare_button = QtWidgets.QPushButton("Vergleichen")
-        self.compare_button.setToolTip("Vergleiche ausgewählte Version mit vorheriger")
+        self.compare_button = QtWidgets.QPushButton("Compare")
+        self.compare_button.setToolTip("Compare the selected version with the previous one")
         self.compare_button.clicked.connect(self.on_compare_with_previous)
         layout.addWidget(self.compare_button)
         
@@ -107,7 +107,7 @@ class HistoryViewerDialog(QtWidgets.QDialog):
             QtGui.QFontDatabase.SystemFont.FixedFont
         )
         self.content_view.setFont(font)
-        self.tab_widget.addTab(self.content_view, "Inhalt")
+        self.tab_widget.addTab(self.content_view, "Content")
         
         # Diff tab
         self.diff_view = QtWidgets.QPlainTextEdit()
@@ -116,7 +116,7 @@ class HistoryViewerDialog(QtWidgets.QDialog):
             QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap
         )
         self.diff_view.setFont(font)
-        self.tab_widget.addTab(self.diff_view, "Änderungen (Diff)")
+        self.tab_widget.addTab(self.diff_view, "Changes (diff)")
         
         return self.tab_widget
 
@@ -130,7 +130,7 @@ class HistoryViewerDialog(QtWidgets.QDialog):
             item_text = (
                 f"{commit['hash']} | {commit['date']}\n"
                 f"{commit['message'][:50]}\n"
-                f"von {commit['author']}"
+                f"by {commit['author']}"
             )
             item = QtWidgets.QListWidgetItem(item_text)
             item.setData(QtCore.Qt.ItemDataRole.UserRole, commit)
@@ -161,15 +161,15 @@ class HistoryViewerDialog(QtWidgets.QDialog):
             # Show commit info
             info = (
                 f"Commit: {commit['hash']}\n"
-                f"Datum: {commit['date']}\n"
-                f"Autor: {commit['author']}\n"
-                f"Nachricht: {commit['message']}\n"
+                f"Date: {commit['date']}\n"
+                f"Author: {commit['author']}\n"
+                f"Message: {commit['message']}\n"
                 f"\n{'='*60}\n\n"
             )
             self.content_view.setPlainText(info + content)
         else:
             self.content_view.setPlainText(
-                "Fehler: Datei-Inhalt konnte nicht geladen werden."
+                "Error: File content could not be loaded."
             )
         
         # Switch to content tab
@@ -181,13 +181,13 @@ class HistoryViewerDialog(QtWidgets.QDialog):
         
         if current_row < 0:
             QtWidgets.QMessageBox.warning(
-                self, "Keine Auswahl", "Bitte wählen Sie eine Version aus."
+                self, "No selection", "Please select a version."
             )
             return
         
         if current_row >= len(self.commits) - 1:
             QtWidgets.QMessageBox.information(
-                self, "Info", "Dies ist die älteste Version, kein Vergleich möglich."
+                self, "Info", "This is the oldest version, there is nothing to compare it with."
             )
             return
         
@@ -223,29 +223,29 @@ class HistoryViewerDialog(QtWidgets.QDialog):
             Formatted diff string
         """
         header = (
-            f"Vergleich von Versionen:\n"
+            f"Comparison of versions:\n"
             f"\n"
-            f"ALT:  {older_commit['hash']} | {older_commit['date']}\n"
+            f"OLD:  {older_commit['hash']} | {older_commit['date']}\n"
             f"      {older_commit['message']}\n"
-            f"      von {older_commit['author']}\n"
+            f"      by {older_commit['author']}\n"
             f"\n"
-            f"NEU:  {newer_commit['hash']} | {newer_commit['date']}\n"
+            f"NEW:  {newer_commit['hash']} | {newer_commit['date']}\n"
             f"      {newer_commit['message']}\n"
-            f"      von {newer_commit['author']}\n"
+            f"      by {newer_commit['author']}\n"
             f"\n"
             f"{'='*70}\n"
             f"\n"
         )
         
         if not diff:
-            return header + "Keine Änderungen zwischen diesen Versionen."
+            return header + "No changes between these versions."
         
         # Add legend
         legend = (
-            "Legende:\n"
-            "  - Zeilen beginnend mit '-' wurden gelöscht\n"
-            "  - Zeilen beginnend mit '+' wurden hinzugefügt\n"
-            "  - Zeilen beginnend mit ' ' (Leerzeichen) sind unverändert\n"
+            "Legend:\n"
+            "  - Lines starting with '-' were removed\n"
+            "  - Lines starting with '+' were added\n"
+            "  - Lines starting with ' ' (space) are unchanged\n"
             f"\n"
             f"{'='*70}\n"
             f"\n"
@@ -274,14 +274,14 @@ class QuickCompareDialog(QtWidgets.QDialog):
         self.file_path = file_path
         self.current_content = current_content
         
-        self.setWindowTitle(f"Änderungen: {file_path}")
+        self.setWindowTitle(f"Changes: {file_path}")
         self.setMinimumSize(700, 500)
         
         layout = QtWidgets.QVBoxLayout(self)
         
         # Info
         info_label = QtWidgets.QLabel(
-            "Zeigt Änderungen gegenüber der letzten gespeicherten Version"
+            "Changes compared to the last committed version"
         )
         layout.addWidget(info_label)
         
@@ -301,7 +301,7 @@ class QuickCompareDialog(QtWidgets.QDialog):
         button_layout = QtWidgets.QHBoxLayout()
         button_layout.addStretch()
         
-        close_btn = QtWidgets.QPushButton("Schließen")
+        close_btn = QtWidgets.QPushButton("Close")
         close_btn.clicked.connect(self.accept)
         button_layout.addWidget(close_btn)
         
@@ -319,8 +319,8 @@ class QuickCompareDialog(QtWidgets.QDialog):
         
         if not history:
             self.diff_view.setPlainText(
-                "Keine vorherige Version gefunden.\n"
-                "Dies ist möglicherweise eine neue Datei."
+                "No previous version found.\n"
+                "This may be a new file."
             )
             return
         
@@ -335,23 +335,23 @@ class QuickCompareDialog(QtWidgets.QDialog):
         )
         
         header = (
-            f"Änderungen seit letztem Commit:\n"
+            f"Changes since the last commit:\n"
             f"\n"
-            f"Letzter Commit: {last_commit['hash']} | {last_commit['date']}\n"
+            f"Last commit:    {last_commit['hash']} | {last_commit['date']}\n"
             f"                {last_commit['message']}\n"
-            f"                von {last_commit['author']}\n"
+            f"                by {last_commit['author']}\n"
             f"\n"
             f"{'='*70}\n"
             f"\n"
         )
         
         if not diff:
-            self.diff_view.setPlainText(header + "Keine Änderungen.")
+            self.diff_view.setPlainText(header + "No changes.")
         else:
             legend = (
-                "Legende:\n"
-                "  - Zeilen mit '-' wurden gelöscht\n"
-                "  - Zeilen mit '+' wurden hinzugefügt\n"
+                "Legend:\n"
+                "  - Lines with '-' were removed\n"
+                "  - Lines with '+' were added\n"
                 f"\n"
                 f"{'='*70}\n"
                 f"\n"

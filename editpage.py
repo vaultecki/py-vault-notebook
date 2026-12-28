@@ -1,4 +1,4 @@
-# Copyright [2025] [ecki]
+# Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
 """
@@ -135,17 +135,17 @@ class EditPage(QtWidgets.QWidget):
         
         # History button
         history_btn = QtWidgets.QPushButton("📜")
-        history_btn.setToolTip("<b>Versionshistorie dieser Datei anzeigen</b>")
+        history_btn.setToolTip("<b>Show the version history of this file</b>")
         format_layout.addWidget(history_btn, 0, 2)
         history_btn.clicked.connect(self.on_show_history)
 
         # Save button
-        save_btn = QtWidgets.QPushButton("Speichern")
+        save_btn = QtWidgets.QPushButton("Save")
         format_layout.addWidget(save_btn, 1, 0)
         save_btn.clicked.connect(self.on_save_changes)
 
         # Discard changes button
-        discard_btn = QtWidgets.QPushButton("Verwerfen")
+        discard_btn = QtWidgets.QPushButton("Discard")
         format_layout.addWidget(discard_btn, 1, 1)
         discard_btn.clicked.connect(self.on_discard_changes)
 
@@ -169,8 +169,8 @@ class EditPage(QtWidgets.QWidget):
             
         reply = QtWidgets.QMessageBox.question(
             self, 
-            "Text verwerfen",
-            "Wollen Sie den Text wirklich verwerfen?",
+            "Discard changes",
+            "Do you really want to discard your changes?",
             QtWidgets.QMessageBox.StandardButton.Yes | 
             QtWidgets.QMessageBox.StandardButton.No,
             QtWidgets.QMessageBox.StandardButton.No
@@ -220,7 +220,7 @@ class EditPage(QtWidgets.QWidget):
             self.show_history_requested.emit(self.file_name)
         else:
             QtWidgets.QMessageBox.warning(
-                self, "Fehler", "Keine Datei geladen"
+                self, "Error", "No file loaded"
             )
 
     def on_upload(self) -> None:
@@ -258,7 +258,7 @@ class EditPage(QtWidgets.QWidget):
         if not copy_dir:
             logger.error("No project path set")
             QtWidgets.QMessageBox.critical(
-                self, "Fehler", "Kein Projektpfad gesetzt"
+                self, "Error", "No project path set"
             )
             return
             
@@ -297,13 +297,13 @@ class EditPage(QtWidgets.QWidget):
             logger.error(f"Error: Target file {copy_file} not in project path {copy_dir}")
             QtWidgets.QMessageBox.warning(
                 self, 
-                "Pfad-Fehler",
-                "Die Datei muss innerhalb des Projektverzeichnisses gespeichert werden."
+                "Invalid path",
+                "The file must be saved inside the project directory."
             )
         except Exception as e:
             logger.error(f"Error during file upload: {e}")
             QtWidgets.QMessageBox.critical(
-                self, "Fehler", f"Fehler beim Datei-Upload: {e}"
+                self, "Error", f"File upload failed: {e}"
             )
 
     def on_click_info(self) -> None:
@@ -340,7 +340,7 @@ class EditPage(QtWidgets.QWidget):
         if not self.project_data or not self.file_name:
             logger.error("Cannot save: missing project data or filename")
             QtWidgets.QMessageBox.warning(
-                self, "Fehler", "Keine Projektdaten oder Dateiname vorhanden"
+                self, "Error", "No project data or file name available"
             )
             return
             
@@ -360,8 +360,8 @@ class EditPage(QtWidgets.QWidget):
             logger.error(f"AsciiDoc syntax error: {e}")
             QtWidgets.QMessageBox.warning(
                 self, 
-                "AsciiDoc Fehler",
-                f"Fehler in der AsciiDoc-Syntax:\n\n{e}"
+                "AsciiDoc error",
+                f"AsciiDoc syntax error:\n\n{e}"
             )
             return
         
@@ -373,7 +373,7 @@ class EditPage(QtWidgets.QWidget):
         except Exception as e:
             logger.error(f"Error writing file: {e}")
             QtWidgets.QMessageBox.critical(
-                self, "Fehler", f"Fehler beim Speichern:\n\n{e}"
+                self, "Error", f"Could not save:\n\n{e}"
             )
             return
             
@@ -452,8 +452,8 @@ class EditPage(QtWidgets.QWidget):
         if not self.project_data or not self.file_name:
             QtWidgets.QMessageBox.warning(
                 self,
-                "Fehler",
-                "Kein Projekt geladen. Bitte erst ein Dokument öffnen."
+                "Error",
+                "No project loaded. Please open a document first."
             )
             return
 
@@ -464,8 +464,8 @@ class EditPage(QtWidgets.QWidget):
                 logger.error(f"Error handling dropped image: {e}")
                 QtWidgets.QMessageBox.critical(
                     self,
-                    "Fehler",
-                    f"Fehler beim Verarbeiten des Bildes:\n{e}"
+                    "Error",
+                    f"Could not process the image:\n{e}"
                 )
 
     def _handle_image_drop(self, source_file_path: str) -> None:
@@ -494,7 +494,7 @@ class EditPage(QtWidgets.QWidget):
         # Show save dialog
         target_file_tuple = QtWidgets.QFileDialog.getSaveFileName(
             self,
-            "Bild speichern",
+            "Save image",
             str(suggested_target),
             "Images (*.png *.jpg *.jpeg *.gif *.bmp *.svg);;All Files (*)"
         )
@@ -545,8 +545,8 @@ class EditPage(QtWidgets.QWidget):
             logger.error(f"Target path {target_file_path} outside project")
             QtWidgets.QMessageBox.warning(
                 self,
-                "Pfad-Fehler",
-                "Das Bild muss innerhalb des Projektverzeichnisses gespeichert werden."
+                "Invalid path",
+                "The image must be saved inside the project directory."
             )
         except Exception as e:
             logger.error(f"Error copying image: {e}")
@@ -557,7 +557,7 @@ class EditPage(QtWidgets.QWidget):
         if not self.project_data or not self.file_name:
             logger.error("load_content called without valid project data or filename")
             self.text_field.setPlainText(
-                "== FEHLER ==\nUngültige Projektdaten oder Dateiname."
+                "== ERROR ==\nInvalid project data or file name."
             )
             return
 
@@ -572,7 +572,7 @@ class EditPage(QtWidgets.QWidget):
 
         except Exception as e:
             logger.error(f"Error loading {file_path}: {e}")
-            error_text = f"== FEHLER ==\nKonnte Datei nicht laden:\n{e}"
+            error_text = f"== ERROR ==\nCould not load file:\n{e}"
             self.text_field.setPlainText(error_text)
 
         finally:
@@ -596,22 +596,22 @@ class EditPage(QtWidgets.QWidget):
         # Check for unsaved changes
         if self.changed:
             msg_box = QtWidgets.QMessageBox(self)
-            msg_box.setText("Möchten Sie die Änderungen speichern?")
+            msg_box.setText("Do you want to save your changes?")
 
             yes_btn = msg_box.addButton(
                 QtWidgets.QMessageBox.StandardButton.Yes
             )
-            yes_btn.setText("Speichern")
+            yes_btn.setText("Save")
             
             no_btn = msg_box.addButton(
                 QtWidgets.QMessageBox.StandardButton.No
             )
-            no_btn.setText("Nicht speichern")
+            no_btn.setText("Don't save")
 
             cancel_btn = msg_box.addButton(
                 QtWidgets.QMessageBox.StandardButton.Cancel
             )
-            cancel_btn.setText("Abbrechen")
+            cancel_btn.setText("Cancel")
 
             msg_box.setDefaultButton(yes_btn)
 

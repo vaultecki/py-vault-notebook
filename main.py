@@ -1,4 +1,4 @@
-# Copyright [2025] [ecki]
+# Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
 """
@@ -141,8 +141,8 @@ class Notebook(QtWidgets.QMainWindow):
             if not projects:
                 result = QtWidgets.QMessageBox.question(
                     self,
-                    "Kein Projekt",
-                    "Kein Projekt gefunden. Möchten Sie ein neues Projekt erstellen?",
+                    "No project",
+                    "No project found. Do you want to create a new one?",
                     QtWidgets.QMessageBox.StandardButton.Yes |
                     QtWidgets.QMessageBox.StandardButton.No
                 )
@@ -167,9 +167,9 @@ class Notebook(QtWidgets.QMainWindow):
                 logger.error(f"Failed to initialize repository: {e}")
                 QtWidgets.QMessageBox.critical(
                     self,
-                    "Fehler",
-                    f"Projekt {project_name} konnte nicht geladen werden:\n{e}\n\n"
-                    "Das Projekt wird aus der Konfiguration entfernt."
+                    "Error",
+                    f"Project {project_name} could not be loaded:\n{e}\n\n"
+                    "The project will be removed from the configuration. Its files are kept."
                 )
                 projects.pop(project_name)
                 self._remove_from_drop_down(project_name)
@@ -229,7 +229,7 @@ class Notebook(QtWidgets.QMainWindow):
         """
         reply = QtWidgets.QMessageBox.question(
             self,
-            "Proceed",
+            "Open external link",
             f"Are you sure you want to open the URL '{url.toString()}' in an external browser?",
             QtWidgets.QMessageBox.StandardButton.Yes |
             QtWidgets.QMessageBox.StandardButton.No,
@@ -275,8 +275,8 @@ class Notebook(QtWidgets.QMainWindow):
             logger.error(f"Failed to load document into editor: {e}")
             QtWidgets.QMessageBox.warning(
                 self,
-                "Fehler",
-                f"Konnte Editor nicht laden:\n{e}"
+                "Error",
+                f"Could not open the editor:\n{e}"
             )
 
     def read_config(self) -> None:
@@ -344,7 +344,7 @@ class Notebook(QtWidgets.QMainWindow):
             QtWidgets.QMessageBox.information(
                 self,
                 "Add Project",
-                "Das Projekt ist bereits in der Liste"
+                "The project is already in the list"
             )
             logger.error("Project already in list")
             return
@@ -370,8 +370,8 @@ class Notebook(QtWidgets.QMainWindow):
                 logger.error(f"Could not write index file {filepath}: {e}")
                 QtWidgets.QMessageBox.critical(
                     self,
-                    "Fehler",
-                    f"Konnte Index-Datei nicht erstellen:\n{e}"
+                    "Error",
+                    f"Could not create the index file:\n{e}"
                 )
                 return
         else:
@@ -402,8 +402,8 @@ class Notebook(QtWidgets.QMainWindow):
             logger.error(f"Failed to initialize git: {e}")
             QtWidgets.QMessageBox.warning(
                 self,
-                "Warnung",
-                f"Git-Repository konnte nicht initialisiert werden:\n{e}"
+                "Warning",
+                f"Could not initialize the git repository:\n{e}"
             )
 
         self.load_page()
@@ -427,8 +427,8 @@ class Notebook(QtWidgets.QMainWindow):
             logger.error(f"Failed to load project: {e}")
             QtWidgets.QMessageBox.critical(
                 self,
-                "Fehler",
-                f"Projekt konnte nicht geladen werden:\n{e}"
+                "Error",
+                f"Could not load the project:\n{e}"
             )
             return
 
@@ -473,24 +473,24 @@ class Notebook(QtWidgets.QMainWindow):
         
         # Git config button
         git_config_button = QtWidgets.QPushButton("⚙️")
-        git_config_button.setToolTip("Git Konfiguration - Remotes und Benutzer")
+        git_config_button.setToolTip("Git configuration - remotes and user")
         hbox.addWidget(git_config_button)
         git_config_button.clicked.connect(self.on_show_git_config)
         
         # Special page button
         special_button = QtWidgets.QPushButton("🔧")
-        special_button.setToolTip("Wiki Wartung - Verwaiste und gewünschte Seiten")
+        special_button.setToolTip("Wiki maintenance - orphaned and wanted pages")
         hbox.addWidget(special_button)
         special_button.clicked.connect(self.on_show_special_page)
         
         # Graph view button
         graph_button = QtWidgets.QPushButton("📊")
-        graph_button.setToolTip("Graph-Ansicht - Wiki-Struktur visualisieren")
+        graph_button.setToolTip("Graph view - visualize the wiki structure")
         hbox.addWidget(graph_button)
         graph_button.clicked.connect(self.on_show_graph_view)
 
         # Add/New project button
-        add_project_button = QtWidgets.QPushButton('Add/ New Project', self)
+        add_project_button = QtWidgets.QPushButton('Add / New Project', self)
         hbox2.addWidget(add_project_button)
         add_project_button.clicked.connect(self.create_new_project)
 
@@ -536,7 +536,7 @@ class Notebook(QtWidgets.QMainWindow):
 
         if not self.repo:
             QtWidgets.QMessageBox.warning(
-                self, "Fehler", "Kein Repository geladen"
+                self, "Error", "No repository loaded"
             )
             return
 
@@ -546,8 +546,8 @@ class Notebook(QtWidgets.QMainWindow):
             logger.error(f"Could not get git log: {e}")
             QtWidgets.QMessageBox.warning(
                 self,
-                "Fehler",
-                f"Git-Log konnte nicht abgerufen werden:\n{e}"
+                "Error",
+                f"Could not read the git log:\n{e}"
             )
             return
 
@@ -573,7 +573,7 @@ class Notebook(QtWidgets.QMainWindow):
         
         if not self.repo:
             QtWidgets.QMessageBox.warning(
-                self, "Fehler", "Kein Repository geladen"
+                self, "Error", "No repository loaded"
             )
             return
         
@@ -584,8 +584,8 @@ class Notebook(QtWidgets.QMainWindow):
             logger.error(f"Error opening Git config dialog: {e}")
             QtWidgets.QMessageBox.critical(
                 self,
-                "Fehler",
-                f"Git-Konfiguration konnte nicht geöffnet werden:\n{e}"
+                "Error",
+                f"Could not open the git configuration:\n{e}"
             )
 
     def on_show_file_history(self, file_name: str) -> None:
@@ -599,7 +599,7 @@ class Notebook(QtWidgets.QMainWindow):
         
         if not self.repo:
             QtWidgets.QMessageBox.warning(
-                self, "Fehler", "Kein Repository geladen"
+                self, "Error", "No repository loaded"
             )
             return
         
@@ -612,8 +612,8 @@ class Notebook(QtWidgets.QMainWindow):
             logger.error(f"Error opening history viewer: {e}")
             QtWidgets.QMessageBox.critical(
                 self,
-                "Fehler",
-                f"Versionshistorie konnte nicht geöffnet werden:\n{e}"
+                "Error",
+                f"Could not open the version history:\n{e}"
             )
 
     def on_show_special_page(self) -> None:
@@ -622,7 +622,7 @@ class Notebook(QtWidgets.QMainWindow):
         
         if not self.repo:
             QtWidgets.QMessageBox.warning(
-                self, "Fehler", "Kein Repository geladen"
+                self, "Error", "No repository loaded"
             )
             return
         
@@ -653,8 +653,8 @@ class Notebook(QtWidgets.QMainWindow):
             logger.error(f"Error generating special page: {e}")
             QtWidgets.QMessageBox.critical(
                 self, 
-                "Fehler", 
-                f"Spezialseite konnte nicht generiert werden:\n{e}"
+                "Error", 
+                f"Could not generate the maintenance page:\n{e}"
             )
 
     def on_show_graph_view(self) -> None:
@@ -663,7 +663,7 @@ class Notebook(QtWidgets.QMainWindow):
         
         if not self.repo:
             QtWidgets.QMessageBox.warning(
-                self, "Fehler", "Kein Repository geladen"
+                self, "Error", "No repository loaded"
             )
             return
         
@@ -691,8 +691,8 @@ class Notebook(QtWidgets.QMainWindow):
             logger.error(f"Error generating graph view: {e}")
             QtWidgets.QMessageBox.critical(
                 self, 
-                "Fehler", 
-                f"Graph-Ansicht konnte nicht generiert werden:\n{e}"
+                "Error", 
+                f"Could not generate the graph view:\n{e}"
             )
 
     def on_search_local(self) -> None:
@@ -734,7 +734,7 @@ class Notebook(QtWidgets.QMainWindow):
         except Exception as e:
             logger.error(f"Search error: {e}")
             QtWidgets.QMessageBox.warning(
-                self, "Fehler", f"Suchfehler:\n{e}"
+                self, "Error", f"Search failed:\n{e}"
             )
 
     def load_page(self, file_name: Optional[str] = None) -> None:
@@ -775,8 +775,8 @@ class Notebook(QtWidgets.QMainWindow):
             logger.error(f"Security: File {full_file_path} outside project path")
             QtWidgets.QMessageBox.warning(
                 self,
-                "Sicherheitsfehler",
-                "Die Datei liegt außerhalb des Projektverzeichnisses"
+                "Security error",
+                "The file is outside the project directory"
             )
             return
 
@@ -819,13 +819,13 @@ class Notebook(QtWidgets.QMainWindow):
                 except IOError as e:
                     logger.error(f"Problem writing new file {full_file_path}: {e}")
                     QtWidgets.QMessageBox.critical(
-                        self, "Fehler", f"Datei konnte nicht erstellt werden:\n{e}"
+                        self, "Error", f"Could not create the file:\n{e}"
                     )
                     return
             except Exception as e:
                 logger.error(f"Error reading file {full_file_path}: {e}")
                 QtWidgets.QMessageBox.critical(
-                    self, "Fehler", f"Datei konnte nicht gelesen werden:\n{e}"
+                    self, "Error", f"Could not read the file:\n{e}"
                 )
                 return
 
@@ -873,7 +873,7 @@ class Notebook(QtWidgets.QMainWindow):
         if not self.current_file_name:
             logger.warning("No file currently loaded to edit")
             QtWidgets.QMessageBox.warning(
-                self, "Fehler", "Keine Datei zum Bearbeiten geladen"
+                self, "Error", "No file loaded to edit"
             )
             return
 
@@ -887,8 +887,8 @@ class Notebook(QtWidgets.QMainWindow):
             logger.warning(f"Cannot edit file type: {file_extension}")
             QtWidgets.QMessageBox.information(
                 self,
-                "Hinweis",
-                f"Dateityp '{file_extension}' kann nicht bearbeitet werden"
+                "Note",
+                f"Files of type '{file_extension}' cannot be edited"
             )
 
     def edit_page_window_geometry(self, geometry: tuple) -> None:
@@ -940,8 +940,8 @@ class Notebook(QtWidgets.QMainWindow):
                 logger.error(f"Security: Path {url_path} outside project {project_path}")
                 QtWidgets.QMessageBox.warning(
                     self,
-                    "Sicherheitsfehler",
-                    "Die Datei liegt außerhalb des Projektverzeichnisses"
+                    "Security error",
+                    "The file is outside the project directory"
                 )
                 return
 
@@ -992,8 +992,8 @@ class Notebook(QtWidgets.QMainWindow):
                         logger.error(f"Failed to create file: {e}")
                         QtWidgets.QMessageBox.critical(
                             self, 
-                            "Fehler", 
-                            f"Datei konnte nicht erstellt werden:\n{e}"
+                            "Error", 
+                            f"Could not create the file:\n{e}"
                         )
                 else:
                     logger.info("User cancelled file creation")
@@ -1006,7 +1006,7 @@ class Notebook(QtWidgets.QMainWindow):
         except Exception as e:
             logger.error(f"Error in on_internal_url: {e}")
             QtWidgets.QMessageBox.critical(
-                self, "Fehler", f"Fehler beim Öffnen der Datei:\n{e}"
+                self, "Error", f"Could not open the file:\n{e}"
             )
 
     def on_back_btn(self) -> None:
@@ -1125,33 +1125,33 @@ class Notebook(QtWidgets.QMainWindow):
 * 
 * 
 
-== Diskussion
+== Discussion
 
 
 
-== Entscheidungen
+== Decisions
 
 * 
 
-== Nächste Schritte
+== Next steps
 
 * [ ] 
 * [ ] 
 
-== Notizen
+== Notes
 
 """,
             
-            "project": f"""= Projekt: {title}
+            "project": f"""= Project: {title}
 :date: {today}
-:status: In Planung
+:status: Planning
 :owner: 
 
-== Übersicht
+== Overview
 
-Kurze Beschreibung des Projekts.
+Short description of the project.
 
-== Ziele
+== Goals
 
 * 
 * 
@@ -1161,32 +1161,32 @@ Kurze Beschreibung des Projekts.
 * 
 * 
 
-== Zeitplan
+== Schedule
 
 |===
-|Phase |Start |Ende |Status
+|Phase |Start |End |Status
 
-|Planung
+|Planning
 |{today}
 |
-|In Arbeit
+|In progress
 
-|Umsetzung
+|Implementation
 |
 |
-|Geplant
+|Planned
 
-|Abschluss
+|Completion
 |
 |
-|Geplant
+|Planned
 |===
 
-== Ressourcen
+== Resources
 
 * 
 
-== Risiken
+== Risks
 
 * 
 
@@ -1198,60 +1198,60 @@ Kurze Beschreibung des Projekts.
             
             "person": f"""= Person: {title}
 
-== Kontakt
+== Contact
 
-* E-Mail: 
-* Telefon: 
+* Email: 
+* Phone: 
 * Position: 
 
-== Notizen
+== Notes
 
 
 
 == Meetings
 
-* link:meetings/[Meeting-Notizen]
+* link:meetings/[Meeting notes]
 
-== Projekte
+== Projects
 
 * 
 
 """,
             
-            "howto": f"""= How-To: {title}
+            "howto": f"""= How-to: {title}
 :date: {today}
 
-== Überblick
+== Overview
 
-Kurze Beschreibung was dieses How-To erklärt.
+Short description of what this how-to explains.
 
-== Voraussetzungen
+== Requirements
 
 * 
 * 
 
-== Schritt-für-Schritt
+== Step by step
 
-=== Schritt 1: 
+=== Step 1: 
 
-Beschreibung...
+Description...
 
 [source,bash]
 ----
-# Kommandos hier
+# Commands go here
 ----
 
-=== Schritt 2: 
+=== Step 2: 
 
-Beschreibung...
+Description...
 
 == Troubleshooting
 
 === Problem: 
 
-Lösung:
+Solution:
 
-== Siehe auch
+== See also
 
 * 
 
@@ -1295,7 +1295,7 @@ Lösung:
             except Exception as e:
                 logger.error(f"PDF export failed: {e}")
                 QtWidgets.QMessageBox.critical(
-                    self, "Fehler", f"PDF-Export fehlgeschlagen:\n{e}"
+                    self, "Error", f"PDF export failed:\n{e}"
                 )
         else:
             logger.warning("PDF export cancelled")
@@ -1357,29 +1357,29 @@ class NewFileDialog(QtWidgets.QDialog):
             parent: Parent widget
         """
         super().__init__(parent)
-        self.setWindowTitle("Neue Datei anlegen")
+        self.setWindowTitle("Create new file")
         self.setMinimumWidth(500)
         
         layout = QtWidgets.QVBoxLayout(self)
         
         # File info
-        info_label = QtWidgets.QLabel(f"Datei: <b>{file_name}</b>")
+        info_label = QtWidgets.QLabel(f"File: <b>{file_name}</b>")
         layout.addWidget(info_label)
         
         layout.addWidget(QtWidgets.QLabel(""))  # Spacer
         
         # Template selection
-        template_label = QtWidgets.QLabel("Template auswählen:")
+        template_label = QtWidgets.QLabel("Choose a template:")
         layout.addWidget(template_label)
         
         self.template_group = QtWidgets.QButtonGroup()
         
         templates = [
-            ("empty", "Leer (nur Titel)", "Leere Seite mit Titel-Überschrift"),
-            ("meeting", "Meeting-Notizen", "Agenda, Diskussion, Entscheidungen, Nächste Schritte"),
-            ("project", "Projekt", "Übersicht, Ziele, Zeitplan, Ressourcen"),
-            ("person", "Person", "Kontaktdaten, Notizen, Meetings, Projekte"),
-            ("howto", "How-To / Tutorial", "Schritt-für-Schritt Anleitung mit Code-Beispielen")
+            ("empty", "Empty (title only)", "Empty page with a title"),
+            ("meeting", "Meeting notes", "Agenda, discussion, decisions, next steps"),
+            ("project", "Project", "Overview, goals, schedule, resources"),
+            ("person", "Person", "Contact details, notes, meetings, projects"),
+            ("howto", "How-to / tutorial", "Step-by-step guide with code examples")
         ]
         
         for i, (template_id, name, description) in enumerate(templates):
@@ -1406,11 +1406,11 @@ class NewFileDialog(QtWidgets.QDialog):
         button_layout = QtWidgets.QHBoxLayout()
         button_layout.addStretch()
         
-        cancel_btn = QtWidgets.QPushButton("Abbrechen")
+        cancel_btn = QtWidgets.QPushButton("Cancel")
         cancel_btn.clicked.connect(self.reject)
         button_layout.addWidget(cancel_btn)
         
-        create_btn = QtWidgets.QPushButton("Anlegen")
+        create_btn = QtWidgets.QPushButton("Create")
         create_btn.clicked.connect(self.accept)
         create_btn.setDefault(True)
         button_layout.addWidget(create_btn)

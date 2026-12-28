@@ -1,3 +1,6 @@
+# Copyright 2025-2026 ecki
+# SPDX-License-Identifier: Apache-2.0
+
 import json
 import re
 
@@ -54,3 +57,10 @@ def test_graph_escapes_file_names(tmp_path):
     data = re.search(r"const nodes = (.*);", html).group(1)
     assert "</script>" not in data
     assert json.loads(data)[0]["id"] == name
+
+
+def test_search_finds_page_name_despite_typo(tmp_path):
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub/anschaffungen.adoc").write_text("")
+    result = notehelper.search_files("anschafungen", ["sub/anschaffungen.adoc"], str(tmp_path))
+    assert "sub/anschaffungen.adoc" in result

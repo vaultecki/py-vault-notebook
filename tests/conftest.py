@@ -1,3 +1,6 @@
+# Copyright 2025-2026 ecki
+# SPDX-License-Identifier: Apache-2.0
+
 """Shared fixtures: every test runs offscreen with its own HOME and vault."""
 import json
 import os

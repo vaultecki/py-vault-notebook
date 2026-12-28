@@ -1,4 +1,4 @@
-# Copyright [2025] [ecki]
+# Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
 """
@@ -136,7 +136,7 @@ class GitWorker(QtCore.QObject):
                 
             if _merge_in_progress(repo):
                 self.remote_failed.emit(
-                    "Unfertiger Merge im Projekt, bitte zuerst mit git auflösen"
+                    "Unfinished merge in this project, please resolve it with git first"
                 )
                 self.pull_finished.emit()
                 return
@@ -152,7 +152,7 @@ class GitWorker(QtCore.QObject):
                     # Error with one remote shouldn't abort the entire pull
                     logger.warning(f"Git pull error for remote {remote.name}: {e}")
                     self._abort_merge(repo)
-                    self.remote_failed.emit(f"Sync mit '{remote.name}' fehlgeschlagen")
+                    self.remote_failed.emit(f"Sync with '{remote.name}' failed")
             self.pull_finished.emit()
         except SyncAborted:
             self._abort_merge(repo)
@@ -205,7 +205,7 @@ class GitWorker(QtCore.QObject):
                     self._run_git(repo, "push", remote.name, _refspec(repo, remote))
                 except SyncError as e:
                     logger.warning(f"Git push error for remote {remote.name}: {e}")
-                    self.remote_failed.emit(f"Push zu '{remote.name}' fehlgeschlagen")
+                    self.remote_failed.emit(f"Push to '{remote.name}' failed")
             self.push_finished.emit()
         except SyncAborted:
             logger.info("Background push aborted")
@@ -388,7 +388,7 @@ class NoteGit(QtCore.QObject):
             return self.repo.git.diff(*commits, "--", file_path)
         except Exception as e:
             logger.error(f"Error diffing {file_path}: {e}")
-            return f"Fehler beim Vergleichen:\n{e}"
+            return f"Comparison failed:\n{e}"
 
     def _check_dirty_git(self) -> None:
         """Check if git repository has uncommitted changes and commit them."""

@@ -1,3 +1,6 @@
+# Copyright 2025-2026 ecki
+# SPDX-License-Identifier: Apache-2.0
+
 import json
 
 import pytest

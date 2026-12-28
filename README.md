@@ -1,228 +1,144 @@
-# VaultNotebook - Python Notebook Application
+# VaultNotebook
 
-A local documentation wiki built with Python, PySide6, AsciiDoc, and Git.
+[![Tests](https://github.com/vaultecki/py-vault-notebook/actions/workflows/tests.yml/badge.svg)](https://github.com/vaultecki/py-vault-notebook/actions/workflows/tests.yml)
+
+A desktop wiki for your own notes. Pages are plain [AsciiDoc](https://docs.asciidoctor.org/asciidoc/latest/syntax-quick-reference/)
+files in a folder of your choice, and every change is versioned with git.
+There is no account and no cloud service: to sync between computers, add any
+git remote.
+
+![A page in VaultNotebook](docs/page.png)
 
 ## Features
 
-- 📝 **AsciiDoc Editor** - Write and view documents in AsciiDoc format
-- 🔍 **Semantic Search** - Find documents using intelligent relevance ranking
-- 🔄 **Git Integration** - Automatic version control with background sync
-- 🔗 **Internal Links** - Easy linking between documents
-- 📊 **Export to PDF** - Export pages as PDF documents
-- 📂 **Multi-Project Support** - Manage multiple notebook projects
-- 🌐 **Web Preview** - View formatted documents in integrated browser
+- **Write and read** AsciiDoc pages, with templates for meetings, projects, people and how-tos
+- **Version history** for every page, including a comparison of versions
+- **Sync** through git remotes: pull on start, commit and push on save
+- **Search** the current page, or all pages ranked by relevance
+- **Graph** of all pages and their links
+- **Maintenance page** that lists orphaned files and links to missing pages
+- **Images and other files**: drag images into the editor, or upload any file
+- **PDF export** of the current page
+- **Several projects**, each in its own folder and git repository
 
-## Requirements
-
-See `requirements.txt`:
-```
-asciidoc~=10.2.1
-GitPython~=3.1.43
-PySide6~=6.12.1
-jaro-winkler~=2.0.3
-```
+![Graph of a project](docs/graph.png)
 
 ## Installation
 
-1. Clone or download this repository
-2. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-3. Run the application:
-   ```bash
-   python main.py
-   ```
+You need Python 3.10 or newer and [git](https://git-scm.com/).
 
-## Configuration
-
-Configuration is stored in:
-- **Linux/macOS**: `~/.config/ThaNote/config.json`
-- **Windows**: `%LOCALAPPDATA%\ThaNote\config.json`
-
-### Config Structure
-
-```json
-{
-  "projects": {
-    "project_name": {
-      "path": "/path/to/project",
-      "create_date": 1234567890.0,
-      "last_ascii_file": "index.asciidoc",
-      "import_dir": "/path/to/import"
-    }
-  },
-  "last_project": "project_name",
-  "index_file": "index.asciidoc",
-  "geometry": [300, 250, 900, 600],
-  "edit_window_geometry": [300, 300, 600, 600],
-  "export_dir": "/path/to/exports"
-}
+```bash
+git clone https://github.com/vaultecki/py-vault-notebook.git
+cd py-vault-notebook
+python -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
 ```
+
+On first start the app asks for a folder for your first project. If it is not a
+git repository yet, one is created, together with a start page `index.asciidoc`.
 
 ## Usage
 
-### Creating a Project
+### Toolbar
 
-1. Click **"Add/ New Project"**
-2. Select a directory
-3. An `index.asciidoc` file will be created automatically
+| Button | Function |
+|---|---|
+| 🔎 | Search all pages for the text in the search box |
+| Commits | Last 50 commits of the project |
+| ⚙️ | Git remotes, and the name and email used for commits |
+| 🔧 | Maintenance page: orphaned files and missing link targets |
+| 📊 | Graph of all pages, click a node to open the page |
+| Add / New Project | Add a folder as a project |
+| Export | Save the current page as PDF |
+| Edit Page | Open the current page in the editor |
 
-### Editing Documents
+The path above the page is clickable. A folder opens its index page, or a list
+of its files if it has none.
 
-1. Navigate to a document
-2. Click **"Edit Page"**
-3. Make changes in the editor
-4. Press **Ctrl+S** or click **"Speichern"** to save
+### Editor
 
-### Searching
+| Button | Function |
+|---|---|
+| Show Docs | Insert a link to another file of the project |
+| Commits | Last 50 commits of the project |
+| 📜 | Versions of this page |
+| Upload File | Copy a file into the project |
+| ℹ️ | AsciiDoc syntax reference |
 
-- **Local Search**: Type in search box to search current page
-- **Global Search**: Click 🔎 to search across all documents
+`Ctrl+S` saves and `Esc` closes the editor.
 
-### Linking Documents
+### Links
 
-1. In the editor, click **"Show Docs"**
-2. Select a document from the list
-3. A relative link will be inserted: `link:path/to/doc.adoc[]`
+Links are relative to the page that contains them:
 
-Links are relative to the document that contains them. If that target does not
-exist, a link relative to the project root works as well.
+```asciidoc
+link:projects/garden.adoc[Garden]
+image:images/plan.png[]
+```
 
-### Uploading Files
+If the target of a link does not exist, a path relative to the project folder
+works as well. Clicking a link to a missing page offers to create it.
 
-1. Click **"Upload File"** in the editor
-2. Select a file (images, PDFs, etc.)
-3. Choose where to save it in your project
-4. File is automatically added to Git
+### Sync and conflicts
 
-## Keyboard Shortcuts
+The app commits every saved page and pushes it to all remotes in the background.
+Without a connection your changes stay committed locally and are pushed on a
+later start. Problems are shown in the status bar.
 
-- **Ctrl+S** - Save current document
-- **ESC** - Close editor window
-- **Return** - Accept dialog / Execute search
+If the same page was changed on two computers, git cannot always merge the
+changes. The app then undoes the pull, so your notes stay as they are, and
+reports it. Resolve the conflict with git (`git pull` in the project folder).
 
-## Architecture
+## Configuration
 
-### Key Components
-
-- **main.py** - Main application window and project management
-- **editpage.py** - Document editor with syntax checking
-- **notegit.py** - Git wrapper with threaded operations
-- **notehelper.py** - AsciiDoc conversion and search functionality
-- **commitbrowser.py** - Git commit history viewer
-- **docbrowser.py** - Document selection dialog
-- **historyviewer.py** - Versions of a file and their differences
-- **gitconfig.py** - Dialog for git remotes and user
-- **graphview.py** - Graph of all pages and links (uses the bundled `data/d3.min.js`)
-
-### Design Patterns
-
-- **Signal/Slot Pattern** - Qt signals for communication between components
-- **Worker Thread Pattern** - Git operations run in background thread
-- **Caching** - Search index caches file contents for performance
-- **Safe Cleanup** - Proper resource management on application exit
-
-## Advanced Features
-
-### Semantic Search
-
-The search algorithm ranks results based on:
-1. Filename matches (highest weight)
-2. Heading matches (weighted by heading level)
-3. Emphasized text matches
-4. Link text matches
-5. Word boundary matches
-6. Keyword frequency
-
-### Git Integration
-
-- Automatic commits on save
-- Background push/pull operations
-- Commit history browser
-- Dirty repository detection
-
-### Security Features
-
-- Path traversal prevention
-- File access restricted to project directory
-- External URL confirmation dialogs
+Settings are stored in `~/.config/ThaNote/config.json`, on Windows in
+`%LOCALAPPDATA%\ThaNote\config.json`. ThaNote is the former name of the app.
+The file holds the list of projects and window positions, no notes.
 
 ## Troubleshooting
 
-### Git Issues
-
-If you see git-related errors:
-1. Check that Git is installed: `git --version`
-2. Ensure project directory has write permissions
-3. Check `.gitignore` configuration
-
-### Encoding Issues
-
-If you see garbled characters:
-1. Ensure files are saved as UTF-8
-2. Check your system locale settings
-3. Try reopening the file
-
-### Performance Issues
-
-If search is slow:
-1. Large files (>300KB) are skipped
-2. Cache is automatically cleared after 5 minutes
-3. Consider splitting large documents
+- **Notes are not synced:** run `git pull` and `git push` in the project folder.
+  Git shows the reason there, for example a missing SSH key.
+- **A file is missing in the search:** only files known to git are searched.
+  Files over 300 KB are only found by name.
 
 ## Development
 
-### Running Tests
-
 ```bash
 pip install pytest
-python -m pytest tests/
+python -m pytest tests
 ```
 
-### Code Style
+The tests need no display and use neither your settings nor your notes.
 
-Follow PEP 8 guidelines. Use type hints where appropriate.
+| File | Content |
+|---|---|
+| `main.py` | Main window, projects, navigation |
+| `editpage.py` | Editor |
+| `notegit.py` | Git access, sync in a background thread |
+| `notehelper.py` | AsciiDoc conversion, search, maintenance page |
+| `graphview.py` | Graph |
+| `historyviewer.py`, `commitbrowser.py` | Version history and commit list |
+| `gitconfig.py`, `docbrowser.py` | Dialogs for git settings and file selection |
 
-### Contributing
+More details are in [DEVELOPMENT.md](DEVELOPMENT.md), changes in
+[CHANGELOG.md](CHANGELOG.md).
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests
-5. Submit a pull request
+### Ideas
 
-## Future Enhancements
-
-- [ ] Full-text search indexing
-- [ ] Markdown support
-- [ ] Mobile companion app
-- [ ] Easy image insert
-- [ ] resolve git merge conflicts in the app
-- [ ] let user change git branch
-- [ ] provide app as appimage, exe, ...
+- Packages for Linux (AppImage) and Windows (exe)
+- Resolve merge conflicts in the app
+- Choose the git branch in the app
+- Markdown support
+- Full-text search index
+- Mobile companion app
 
 ## License
 
-- Copyright [2025] [ecki]
-- SPDX-License-Identifier: Apache-2.0
+Copyright 2025-2026 ecki. Licensed under the [Apache License 2.0](LICENSE).
 
-
-## Credits
-
-Built with:
-- [PySide6](https://doc.qt.io/qtforpython-6/)
-- [AsciiDoc](https://asciidoc.org/)
-- [GitPython](https://gitpython.readthedocs.io/)
-
-## Support
-
-For issues or questions:
-- Open an issue on GitHub
-- Check existing documentation
-- Review the code comments
-
----
-
-**Version**: 0.2.0  
-**Last Updated**: 2026-12-28
+The libraries used have their own licenses, some of them GPL and LGPL. See
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md), especially before you
+distribute a packaged version.

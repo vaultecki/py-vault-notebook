@@ -24,11 +24,11 @@ def cleanup(self):
 - Graceful degradation with timeout
 - Clean resource cleanup
 
-### 2. Performance Caching (notehelper.py)
+### 2. Performance Caching (textcache.py)
 
 **Problem**: Search re-read all files on every query.
 
-**Solution**: Implemented `SearchIndex` class with:
+**Solution**: Implemented `TextCache` class with:
 - Content caching with modification time checks
 - Automatic cache expiry (5 minutes)
 - Memory-efficient cache cleanup
@@ -142,7 +142,11 @@ def load_document(
     ├── main.py          # Main window and start of the application
     ├── editpage.py      # Document editor
     ├── notegit.py       # Git integration
-    ├── notehelper.py    # Conversion, search, maintenance page
+    ├── converter.py     # Conversion of AsciiDoc to HTML
+    ├── search.py        # Weighted full-text search
+    ├── textcache.py     # Cache for the text of pages
+    ├── links.py         # Finding and resolving links
+    ├── wikipages.py     # Maintenance page, folder overview
     ├── templates.py     # Content of new pages
     ├── commitbrowser.py # Commit list
     ├── historyviewer.py # Versions of a file
@@ -193,17 +197,17 @@ without it, so saving never waits for the server.
 
 ### 3. Singleton Cache
 ```python
-_search_index = SearchIndex()  # Module-level singleton
+text_cache = TextCache()  # Module-level singleton
 
 def search_files(...):
-    _search_index.get_file_content(path)
+    text_cache.get_file_content(path)
 ```
 
 ## Testing Strategy
 
 ### Unit Tests Needed
 
-1. **notehelper.py**
+1. **converter.py, search.py, textcache.py**
    - Test AsciiDoc conversion
    - Test search relevance scoring
    - Test cache behavior
@@ -228,7 +232,7 @@ def search_files(...):
 
 ```python
 import pytest
-from vaultnotebook.notehelper import compute_relevance_score
+from vaultnotebook.search import compute_relevance_score
 
 
 def test_filename_match():
@@ -381,7 +385,7 @@ Example:
 ```
 feat(search): add caching for improved performance
 
-Implemented SearchIndex class that caches file contents
+Implemented TextCache class that caches file contents
 and automatically expires after 5 minutes. This improves
 repeated search performance by 10-100x.
 

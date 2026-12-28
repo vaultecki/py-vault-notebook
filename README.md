@@ -163,7 +163,10 @@ The tests need no display and use neither your settings nor your notes.
 | `main.py` | Main window, projects, navigation |
 | `editpage.py` | Editor |
 | `notegit.py` | Git access, sync in a background thread |
-| `notehelper.py` | AsciiDoc conversion, search, maintenance page |
+| `converter.py` | AsciiDoc conversion |
+| `search.py`, `textcache.py` | Search and its cache |
+| `links.py` | Finding and resolving links |
+| `wikipages.py` | Maintenance page, folder overview |
 | `templates.py` | Content of new pages |
 | `graphview.py` | Graph |
 | `configfile.py` | Saving the settings safely |

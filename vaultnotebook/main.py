@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import pathlib
+import shutil
 import sys
 import time
 from typing import Any
@@ -20,6 +21,7 @@ from PySide6 import QtCore, QtGui, QtWebEngineCore, QtWebEngineWidgets, QtWidget
 
 from vaultnotebook import (
     commitbrowser,
+    configfile,
     editpage,
     gitconfig,
     graphview,
@@ -341,7 +343,10 @@ class Notebook(QtWidgets.QMainWindow):
                 logger.info("Config file doesn't exist, creating new one")
                 data = {}
         except json.JSONDecodeError as e:
-            logger.error(f"Config file corrupted: {e}")
+            # The next write replaces the file, so keep what is left of it
+            backup = self.config_filename.with_name("config.json.broken")
+            shutil.copy(self.config_filename, backup)
+            logger.error(f"Config file corrupted, copied to {backup}: {e}")
             data = {}
         except Exception as e:
             logger.warning(f"Error reading config: {e}")
@@ -358,8 +363,7 @@ class Notebook(QtWidgets.QMainWindow):
             return
 
         try:
-            with self.config_filename.open("w", encoding="utf-8") as config_file:
-                json.dump(self.data, config_file, indent=4)
+            configfile.write_json(self.config_filename, self.data)
             logger.debug("Config written successfully")
         except Exception as e:
             logger.error(f"Error writing config: {e}")
@@ -720,7 +724,7 @@ class Notebook(QtWidgets.QMainWindow):
         self.web_page.findText(search_text)
 
     def on_click_search(self) -> None:
-        """Perform semantic search across all files."""
+        """Search all files."""
         search_text = self.search_box.currentText().lower()
         logger.info(f"Search clicked for text: {search_text}")
 

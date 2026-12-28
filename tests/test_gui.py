@@ -378,3 +378,12 @@ def test_manual_fits_the_window(window):
     assert wait_until(lambda: heading(window) == "VaultNotebook manual")
     root = "document.documentElement"
     assert wait_until(lambda: js(window, f"{root}.scrollWidth <= {root}.clientWidth"), 2000)
+
+
+def test_broken_config_is_kept(window, isolated_home):
+    folder = isolated_home / ".config/ThaNote"
+    (folder / "config.json").write_text('{"projects": {"va')
+    window.read_config()
+    window.write_config()
+    assert (folder / "config.json.broken").read_text() == '{"projects": {"va'
+    assert json.loads((folder / "config.json").read_text()) == {}

@@ -166,6 +166,7 @@ The tests need no display and use neither your settings nor your notes.
 | `notehelper.py` | AsciiDoc conversion, search, maintenance page |
 | `templates.py` | Content of new pages |
 | `graphview.py` | Graph |
+| `configfile.py` | Saving the settings safely |
 | `historyviewer.py`, `commitbrowser.py` | Version history and commit list |
 | `gitconfig.py`, `docbrowser.py` | Dialogs for git settings and file selection |
 

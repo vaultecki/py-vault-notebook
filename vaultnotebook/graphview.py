@@ -7,7 +7,6 @@ import json
 import logging
 import os
 import pathlib
-import re
 from typing import Any
 
 from vaultnotebook import notehelper
@@ -345,10 +344,7 @@ def _analyze_wiki_links(
         try:
             content = file_path.read_text(encoding="utf-8", errors="ignore")
 
-            # Find all links
-            links = re.findall(r"link:([^\[]+)\[", content)
-
-            for link in links:
+            for link in notehelper.find_links(content):
                 target = notehelper.resolve_link(file, link, known_files)
                 if target is None:
                     continue

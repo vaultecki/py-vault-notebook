@@ -1,14 +1,12 @@
 import json
 
 import pytest
-import PyQt6.QtCore
-import PyQt6.QtGui
-import PyQt6.QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 import main
 from conftest import make_vault, wait_until, write_config
 
-QMessageBox = PyQt6.QtWidgets.QMessageBox
+QMessageBox = QtWidgets.QMessageBox
 FILES = {
     "index.asciidoc": "== Index\n\nlink:sub/a.adoc[A]\n\n<<sec,jump>>\n\n[[sec]]\n=== Sec\n",
     "sub/a.adoc": "== PageA\n\nlink:b.adoc[B]\n\nlink:sub/c.adoc[C]\n",
@@ -96,7 +94,7 @@ def test_graph_renders_and_navigates(window):
 def test_commit_browser_can_be_reopened(window, app):
     window.on_show_commits()
     window.commit_browser.close()
-    app.sendPostedEvents(None, PyQt6.QtCore.QEvent.Type.DeferredDelete)
+    app.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
     window.on_show_commits()
     assert window.commit_browser.isVisible()
 
@@ -127,7 +125,7 @@ def test_switch_project(window):
 
 def test_create_project_switches_to_it(window, tmp_path, monkeypatch, isolated_home):
     (tmp_path / "fresh").mkdir()
-    monkeypatch.setattr(PyQt6.QtWidgets.QFileDialog, "getExistingDirectory",
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getExistingDirectory",
                         lambda *a, **k: str(tmp_path / "fresh"))
     window.create_new_project()
     assert window.project_drop_down.currentText() == "fresh"
@@ -141,7 +139,7 @@ def test_create_project_switches_to_it(window, tmp_path, monkeypatch, isolated_h
 def test_first_start_creates_project(app, tmp_path, monkeypatch):
     (tmp_path / "fresh").mkdir()
     monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
-    monkeypatch.setattr(PyQt6.QtWidgets.QFileDialog, "getExistingDirectory",
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getExistingDirectory",
                         lambda *a, **k: str(tmp_path / "fresh"))
     notebook = main.Notebook()
     assert wait_until(lambda: heading(notebook) == "New project fresh")
@@ -187,7 +185,7 @@ def test_dropped_image_link_is_relative_to_document(window, tmp_path, monkeypatc
     window.on_click_edit_page()
     source = tmp_path / "pic.png"
     source.write_bytes(b"x")
-    monkeypatch.setattr(PyQt6.QtWidgets.QFileDialog, "getSaveFileName",
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName",
                         lambda *a: (str(tmp_path / "vault/img/pic.png"), ""))
     window.edit_page_window._handle_image_drop(str(source))
     assert "image:../img/pic.png[]" in window.edit_page_window.text_field.toPlainText()
@@ -197,11 +195,11 @@ def test_dropped_image_link_is_relative_to_document(window, tmp_path, monkeypatc
 def test_text_can_still_be_dropped(window):
     window.on_click_edit_page()
     field = window.edit_page_window.text_field
-    mime = PyQt6.QtCore.QMimeData()
+    mime = QtCore.QMimeData()
     mime.setText("dropped")
-    event = PyQt6.QtGui.QDropEvent(
-        PyQt6.QtCore.QPointF(5, 5), PyQt6.QtCore.Qt.DropAction.CopyAction, mime,
-        PyQt6.QtCore.Qt.MouseButton.LeftButton, PyQt6.QtCore.Qt.KeyboardModifier.NoModifier)
+    event = QtGui.QDropEvent(
+        QtCore.QPointF(5, 5), QtCore.Qt.DropAction.CopyAction, mime,
+        QtCore.Qt.MouseButton.LeftButton, QtCore.Qt.KeyboardModifier.NoModifier)
     field.dropEvent(event)
     assert "dropped" in field.toPlainText()
 
@@ -211,3 +209,60 @@ def test_unused_editor_keeps_saved_geometry(window, isolated_home):
     window.close()
     saved = json.loads((isolated_home / ".config/ThaNote/config.json").read_text())
     assert saved["edit_window_geometry"] == [10, 20, 640, 480]
+
+
+def test_pdf_export(window, tmp_path, monkeypatch):
+    target = tmp_path / "out.pdf"
+    suggested = []
+
+    def choose(_parent, _title, path, _filter):
+        suggested.append(path)
+        return str(target), ""
+
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", choose)
+    window.on_export_pdf()
+    assert suggested[0].endswith("_index.pdf")
+    assert wait_until(lambda: target.exists() and target.read_bytes().startswith(b"%PDF"))
+
+
+def test_loading_a_document_is_not_a_change(window):
+    window.on_click_edit_page()
+    editor = window.edit_page_window
+    assert not editor.changed
+    editor.text_field.insertPlainText("x")
+    assert editor.changed
+
+
+def test_content_gets_the_space_in_large_windows(window):
+    window.resize(1330, 1370)
+    history = main.historyviewer.HistoryViewerDialog(window.repo, "index.asciidoc", window)
+    history.resize(1330, 970)
+    history.show()
+    assert wait_until(lambda: window.web_engine_view.height() > 1100, 2000)
+    assert wait_until(lambda: history.tab_widget.height() > 800, 2000)
+    history.close()
+
+
+def test_breadcrumb_opens_folder_overview(window, tmp_path):
+    folder = tmp_path / "vault/sub/Tür & Raum"
+    folder.mkdir()
+    (folder / "Maße 1.adoc").write_text("== Dims\n")
+    window.repo.add_file("sub/Tür & Raum/Maße 1.adoc")
+    window.load_page("sub/a.adoc")
+    assert wait_until(lambda: heading(window) == "PageA")
+
+    window.breadcrumb.linkActivated.emit("sub")
+    assert wait_until(lambda: heading(window) == "sub")
+    click(window, "Tür & Raum/")
+    assert wait_until(lambda: heading(window) == "Tür & Raum")
+    assert 'href="sub"' in window.breadcrumb.text()
+    click(window, "Maße 1.adoc")
+    assert wait_until(lambda: heading(window) == "Dims")
+    window.breadcrumb.linkActivated.emit(".")
+    assert wait_until(lambda: heading(window) == "Index")
+
+
+def test_breadcrumb_prefers_index_page(window, tmp_path):
+    (tmp_path / "vault/sub/index.adoc").write_text("== SubIndex\n")
+    window.breadcrumb.linkActivated.emit("sub")
+    assert wait_until(lambda: heading(window) == "SubIndex")

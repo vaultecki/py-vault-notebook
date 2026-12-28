@@ -130,17 +130,7 @@ def load_document(
 
 **Problem**: Multiple connections cause duplicate events.
 
-**Solution**:
-```python
-def _safe_connect_text_signal(self):
-    # Disconnect first
-    try:
-        self.text_field.textChanged.disconnect(self.on_text_changed)
-    except TypeError:
-        pass
-    # Then connect
-    self.text_field.textChanged.connect(self.on_text_changed)
-```
+**Solution**: Connect each signal exactly once, in the constructor.
 
 ## Code Organization
 
@@ -178,7 +168,7 @@ QObject
 ### 1. Signal/Slot Pattern
 ```python
 class EditPage(QWidget):
-    ascii_file_changed = pyqtSignal(str)
+    ascii_file_changed = Signal(str)
     
     def on_save_changes(self):
         self.ascii_file_changed.emit(self.file_name)
@@ -280,9 +270,9 @@ def on_text_changed(self):
 
 # GOOD
 def on_text_changed(self):
-    self._safe_disconnect_text_signal()
+    blocker = QtCore.QSignalBlocker(self.text_field)
     self.text_field.setPlainText(new_text)
-    self._safe_connect_text_signal()
+    blocker.unblock()
 ```
 
 ### 2. Thread Safety
@@ -408,7 +398,7 @@ Closes #123
 
 ## Resources
 
-- [PyQt6 Documentation](https://doc.qt.io/qtforpython-6/)
+- [PySide6 Documentation](https://doc.qt.io/qtforpython-6/)
 - [AsciiDoc Syntax](https://docs.asciidoctor.org/asciidoc/latest/)
 - [GitPython Docs](https://gitpython.readthedocs.io/)
 - [Python Type Hints](https://docs.python.org/3/library/typing.html)

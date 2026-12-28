@@ -4,12 +4,10 @@
 """
 Commit browser dialog for displaying Git commit history.
 """
-import PyQt6.QtWidgets
-import PyQt6.QtCore
-import PyQt6.QtGui
+from PySide6 import QtCore, QtGui, QtWidgets
 
 
-class CommitBrowserDialog(PyQt6.QtWidgets.QDialog):
+class CommitBrowserDialog(QtWidgets.QDialog):
     """
     Simple non-modal dialog that displays Git commit log.
     """
@@ -26,15 +24,15 @@ class CommitBrowserDialog(PyQt6.QtWidgets.QDialog):
         self.setWindowTitle("Commit History (Last 50)")
         self.setMinimumSize(600, 400)
 
-        main_layout = PyQt6.QtWidgets.QVBoxLayout(self)
+        main_layout = QtWidgets.QVBoxLayout(self)
 
         # Text field for commit log
-        text_field = PyQt6.QtWidgets.QPlainTextEdit()
+        text_field = QtWidgets.QPlainTextEdit()
         text_field.setReadOnly(True)
 
         # Use monospace font for clean alignment
-        font = PyQt6.QtGui.QFontDatabase.systemFont(
-            PyQt6.QtGui.QFontDatabase.SystemFont.FixedFont
+        font = QtGui.QFontDatabase.systemFont(
+            QtGui.QFontDatabase.SystemFont.FixedFont
         )
         text_field.setFont(font)
         text_field.setPlainText(log_text)
@@ -42,13 +40,13 @@ class CommitBrowserDialog(PyQt6.QtWidgets.QDialog):
         main_layout.addWidget(text_field)
 
         # Close button
-        close_button = PyQt6.QtWidgets.QPushButton("Close")
+        close_button = QtWidgets.QPushButton("Close")
         close_button.clicked.connect(self.accept)
 
-        button_layout = PyQt6.QtWidgets.QHBoxLayout()
+        button_layout = QtWidgets.QHBoxLayout()
         button_layout.addStretch()
         button_layout.addWidget(close_button)
         main_layout.addLayout(button_layout)
 
         # Important: Delete dialog instance when closed
-        self.setAttribute(PyQt6.QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)

@@ -6,14 +6,12 @@ File history and diff viewer for Git versions.
 """
 import logging
 from typing import Optional, List, Dict
-import PyQt6.QtWidgets
-import PyQt6.QtCore
-import PyQt6.QtGui
+from PySide6 import QtCore, QtGui, QtWidgets
 
 logger = logging.getLogger(__name__)
 
 
-class HistoryViewerDialog(PyQt6.QtWidgets.QDialog):
+class HistoryViewerDialog(QtWidgets.QDialog):
     """
     Dialog for viewing file history and comparing versions.
     """
@@ -35,16 +33,16 @@ class HistoryViewerDialog(PyQt6.QtWidgets.QDialog):
         self.setWindowTitle(f"Versions-Historie: {file_path}")
         self.setMinimumSize(900, 600)
 
-        main_layout = PyQt6.QtWidgets.QVBoxLayout(self)
+        main_layout = QtWidgets.QVBoxLayout(self)
 
         # Info label
-        info_label = PyQt6.QtWidgets.QLabel(
+        info_label = QtWidgets.QLabel(
             f"Zeigt alle Versionen von: <b>{file_path}</b>"
         )
         main_layout.addWidget(info_label)
 
         # Splitter for list and content
-        splitter = PyQt6.QtWidgets.QSplitter(PyQt6.QtCore.Qt.Orientation.Horizontal)
+        splitter = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
         
         # Left side: Commit list
         left_widget = self._create_commit_list()
@@ -57,13 +55,13 @@ class HistoryViewerDialog(PyQt6.QtWidgets.QDialog):
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 2)
         
-        main_layout.addWidget(splitter)
+        main_layout.addWidget(splitter, 1)
 
         # Buttons
-        button_layout = PyQt6.QtWidgets.QHBoxLayout()
+        button_layout = QtWidgets.QHBoxLayout()
         button_layout.addStretch()
         
-        self.close_button = PyQt6.QtWidgets.QPushButton("Schließen")
+        self.close_button = QtWidgets.QPushButton("Schließen")
         self.close_button.clicked.connect(self.accept)
         button_layout.addWidget(self.close_button)
         
@@ -73,49 +71,49 @@ class HistoryViewerDialog(PyQt6.QtWidgets.QDialog):
         self.load_history()
         
         # Important: Delete dialog instance when closed
-        self.setAttribute(PyQt6.QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
 
-    def _create_commit_list(self) -> PyQt6.QtWidgets.QWidget:
+    def _create_commit_list(self) -> QtWidgets.QWidget:
         """Create the commit list widget."""
-        widget = PyQt6.QtWidgets.QWidget()
-        layout = PyQt6.QtWidgets.QVBoxLayout(widget)
+        widget = QtWidgets.QWidget()
+        layout = QtWidgets.QVBoxLayout(widget)
         
-        label = PyQt6.QtWidgets.QLabel("Versionen:")
+        label = QtWidgets.QLabel("Versionen:")
         layout.addWidget(label)
         
-        self.commit_list = PyQt6.QtWidgets.QListWidget()
+        self.commit_list = QtWidgets.QListWidget()
         self.commit_list.currentRowChanged.connect(self.on_commit_selected)
         layout.addWidget(self.commit_list)
         
         # Compare button
-        self.compare_button = PyQt6.QtWidgets.QPushButton("Vergleichen")
+        self.compare_button = QtWidgets.QPushButton("Vergleichen")
         self.compare_button.setToolTip("Vergleiche ausgewählte Version mit vorheriger")
         self.compare_button.clicked.connect(self.on_compare_with_previous)
         layout.addWidget(self.compare_button)
         
         return widget
 
-    def _create_content_tabs(self) -> PyQt6.QtWidgets.QWidget:
+    def _create_content_tabs(self) -> QtWidgets.QWidget:
         """Create tabs for content view and diff view."""
-        self.tab_widget = PyQt6.QtWidgets.QTabWidget()
+        self.tab_widget = QtWidgets.QTabWidget()
         
         # Content tab
-        self.content_view = PyQt6.QtWidgets.QPlainTextEdit()
+        self.content_view = QtWidgets.QPlainTextEdit()
         self.content_view.setReadOnly(True)
         self.content_view.setLineWrapMode(
-            PyQt6.QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap
+            QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap
         )
-        font = PyQt6.QtGui.QFontDatabase.systemFont(
-            PyQt6.QtGui.QFontDatabase.SystemFont.FixedFont
+        font = QtGui.QFontDatabase.systemFont(
+            QtGui.QFontDatabase.SystemFont.FixedFont
         )
         self.content_view.setFont(font)
         self.tab_widget.addTab(self.content_view, "Inhalt")
         
         # Diff tab
-        self.diff_view = PyQt6.QtWidgets.QPlainTextEdit()
+        self.diff_view = QtWidgets.QPlainTextEdit()
         self.diff_view.setReadOnly(True)
         self.diff_view.setLineWrapMode(
-            PyQt6.QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap
+            QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap
         )
         self.diff_view.setFont(font)
         self.tab_widget.addTab(self.diff_view, "Änderungen (Diff)")
@@ -134,8 +132,8 @@ class HistoryViewerDialog(PyQt6.QtWidgets.QDialog):
                 f"{commit['message'][:50]}\n"
                 f"von {commit['author']}"
             )
-            item = PyQt6.QtWidgets.QListWidgetItem(item_text)
-            item.setData(PyQt6.QtCore.Qt.ItemDataRole.UserRole, commit)
+            item = QtWidgets.QListWidgetItem(item_text)
+            item.setData(QtCore.Qt.ItemDataRole.UserRole, commit)
             self.commit_list.addItem(item)
         
         if self.commits:
@@ -182,13 +180,13 @@ class HistoryViewerDialog(PyQt6.QtWidgets.QDialog):
         current_row = self.commit_list.currentRow()
         
         if current_row < 0:
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self, "Keine Auswahl", "Bitte wählen Sie eine Version aus."
             )
             return
         
         if current_row >= len(self.commits) - 1:
-            PyQt6.QtWidgets.QMessageBox.information(
+            QtWidgets.QMessageBox.information(
                 self, "Info", "Dies ist die älteste Version, kein Vergleich möglich."
             )
             return
@@ -256,7 +254,7 @@ class HistoryViewerDialog(PyQt6.QtWidgets.QDialog):
         return header + legend + diff
 
 
-class QuickCompareDialog(PyQt6.QtWidgets.QDialog):
+class QuickCompareDialog(QtWidgets.QDialog):
     """
     Quick dialog to compare current file with last committed version.
     """
@@ -279,31 +277,31 @@ class QuickCompareDialog(PyQt6.QtWidgets.QDialog):
         self.setWindowTitle(f"Änderungen: {file_path}")
         self.setMinimumSize(700, 500)
         
-        layout = PyQt6.QtWidgets.QVBoxLayout(self)
+        layout = QtWidgets.QVBoxLayout(self)
         
         # Info
-        info_label = PyQt6.QtWidgets.QLabel(
+        info_label = QtWidgets.QLabel(
             "Zeigt Änderungen gegenüber der letzten gespeicherten Version"
         )
         layout.addWidget(info_label)
         
         # Diff view
-        self.diff_view = PyQt6.QtWidgets.QPlainTextEdit()
+        self.diff_view = QtWidgets.QPlainTextEdit()
         self.diff_view.setReadOnly(True)
         self.diff_view.setLineWrapMode(
-            PyQt6.QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap
+            QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap
         )
-        font = PyQt6.QtGui.QFontDatabase.systemFont(
-            PyQt6.QtGui.QFontDatabase.SystemFont.FixedFont
+        font = QtGui.QFontDatabase.systemFont(
+            QtGui.QFontDatabase.SystemFont.FixedFont
         )
         self.diff_view.setFont(font)
-        layout.addWidget(self.diff_view)
+        layout.addWidget(self.diff_view, 1)
         
         # Buttons
-        button_layout = PyQt6.QtWidgets.QHBoxLayout()
+        button_layout = QtWidgets.QHBoxLayout()
         button_layout.addStretch()
         
-        close_btn = PyQt6.QtWidgets.QPushButton("Schließen")
+        close_btn = QtWidgets.QPushButton("Schließen")
         close_btn.clicked.connect(self.accept)
         button_layout.addWidget(close_btn)
         
@@ -312,7 +310,7 @@ class QuickCompareDialog(PyQt6.QtWidgets.QDialog):
         # Load and show diff
         self.load_diff()
         
-        self.setAttribute(PyQt6.QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
 
     def load_diff(self) -> None:
         """Load and display diff."""

@@ -5,6 +5,7 @@
 Helper functions for AsciiDoc conversion and file searching.
 """
 import asciidoc
+import html
 import logging
 import io
 import re
@@ -450,6 +451,44 @@ def analyze_wiki_structure(files: List[str], project_path: str) -> Dict[str, Any
         'orphaned_by_type': orphaned_by_type,
         'wanted': wanted
     }
+
+
+def generate_folder_page(folder: str, files: List[str]) -> str:
+    """
+    Generate an overview of a folder that has no index page.
+
+    Args:
+        folder: Folder relative to the project root, with '/'
+        files: List of file paths in the project
+
+    Returns:
+        AsciiDoc formatted page with links relative to the folder
+    """
+    prefix = folder.rstrip("/") + "/"
+    subfolders, documents = set(), []
+    for file in files:
+        if not file.startswith(prefix):
+            continue
+        name, _, rest = file[len(prefix):].partition("/")
+        if rest:
+            subfolders.add(name + "/")
+        else:
+            documents.append(name)
+
+    result = f"== {folder.rstrip('/').rsplit('/', 1)[-1]}\n\n"
+    for title, names in (("Ordner", subfolders), ("Dateien", documents)):
+        if not names:
+            continue
+        result += f"=== {title}\n\n"
+        # Plain HTML, since link: does not support every file name
+        result += "++++\n<ul>\n"
+        for name in sorted(names, key=str.lower):
+            href = urllib.parse.quote(name)
+            result += f'<li><a href="./{href}">{html.escape(name)}</a></li>\n'
+        result += "</ul>\n++++\n\n"
+    if not subfolders and not documents:
+        result += "_Keine Dateien in diesem Ordner._\n"
+    return result
 
 
 def generate_special_page(files: List[str], project_path: str) -> str:

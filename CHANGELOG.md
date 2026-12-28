@@ -1,6 +1,6 @@
 # Changelog - VaultNotebook
 
-## Unreleased
+## Version 0.3.0 - 2026-12-28
 
 ### Changed
 - The app is a Python package: install it with `pip install .` and start it with `vaultnotebook`.
@@ -12,6 +12,7 @@
 
 ### Added
 - Logo
+- Flatpak package, built automatically for every release
 - Manual, opened with the new button *Help*
 
 ### Fixed

@@ -27,14 +27,22 @@ components under their own licenses, see
 [Qt WebEngine licensing](https://doc.qt.io/qt-6/qtwebengine-licensing.html).
 
 The app also runs [git](https://git-scm.com/) (GPL-2.0-only) as a separate
-program. It is not distributed with VaultNotebook.
+program. Only the Flatpak contains it.
+
+## The Flatpak package
+
+The Flatpak contains more than this repository: git, asciidoc-py, PySide6 and
+Qt WebEngine with Chromium. [flatpak/licenses/NOTICE.md](flatpak/licenses/NOTICE.md)
+lists its components with their licenses and source code. It is part of the package,
+together with the license texts. The app in the package is distributed under the
+terms of the GPL version 3.
 
 ## Distributing a packaged version
 
 This is a summary, not legal advice.
 
 - A package such as an AppImage or exe that contains `asciidoc` has to be
-  distributed as a whole under the terms of the **GPL version 3**. Version 2 is
+  distributed under the terms of the **GPL version 3**. Version 2 is
   not an option, because it is not compatible with the Apache License 2.0. The
   source code of this repository stays under the Apache License 2.0.
 - The package has to include the license texts of all components, and the

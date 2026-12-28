@@ -1,0 +1,14 @@
+# Copyright 2025-2026 ecki
+# SPDX-License-Identifier: Apache-2.0
+
+[Desktop Entry]
+Type=Application
+Name=VaultNotebook
+Comment=Desktop wiki for your own notes
+Comment[de]=Desktop-Wiki für eigene Notizen
+Exec=vaultnotebook
+Icon=io.github.vaultecki.VaultNotebook
+Terminal=false
+Categories=Office;
+Keywords=notes;wiki;asciidoc;git;
+StartupWMClass=io.github.vaultecki.VaultNotebook

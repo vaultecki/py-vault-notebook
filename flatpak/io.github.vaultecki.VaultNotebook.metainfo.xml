@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 ecki -->
+<component type="desktop-application">
+  <id>io.github.vaultecki.VaultNotebook</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0 AND GPL-2.0-or-later AND GPL-2.0-only AND LGPL-3.0-only AND BSD-3-Clause AND ISC</project_license>
+  <name>VaultNotebook</name>
+  <summary>Desktop wiki for your own notes</summary>
+  <developer id="io.github.vaultecki">
+    <name>ecki</name>
+  </developer>
+  <description>
+    <p>
+      VaultNotebook is a wiki for your own notes. Pages are plain AsciiDoc files in a folder
+      of your choice, and every change is versioned with git.
+    </p>
+    <ul>
+      <li>Templates for meetings, projects, people and how-tos</li>
+      <li>Version history of every page</li>
+      <li>Sync between computers through any git server</li>
+      <li>Search, and a graph of all pages</li>
+      <li>PDF export</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.vaultecki.VaultNotebook.desktop</launchable>
+  <screenshots>
+    <screenshot type="default">
+      <caption>A page</caption>
+      <image>https://raw.githubusercontent.com/vaultecki/py-vault-notebook/main/vaultnotebook/data/manual/page.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Graph of all pages</caption>
+      <image>https://raw.githubusercontent.com/vaultecki/py-vault-notebook/main/vaultnotebook/data/manual/graph.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Versions of a page</caption>
+      <image>https://raw.githubusercontent.com/vaultecki/py-vault-notebook/main/vaultnotebook/data/manual/history.png</image>
+    </screenshot>
+  </screenshots>
+  <url type="homepage">https://github.com/vaultecki/py-vault-notebook</url>
+  <url type="bugtracker">https://github.com/vaultecki/py-vault-notebook/issues</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.3.0" date="2026-12-28">
+      <url>https://github.com/vaultecki/py-vault-notebook/releases/tag/v0.3.0</url>
+    </release>
+  </releases>
+</component>

@@ -27,6 +27,29 @@ git remote.
 
 ## Installation
 
+### Flatpak (Linux)
+
+Download `VaultNotebook-<version>-x86_64.flatpak` from the
+[releases](https://github.com/vaultecki/py-vault-notebook/releases)
+and install it:
+
+```bash
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user ./VaultNotebook-*.flatpak
+```
+
+The package can access your home folder, which includes your git settings and SSH
+keys. For a project outside of it, for example on another drive, allow the folder:
+
+```bash
+flatpak override --user --filesystem=/path/to/folder io.github.vaultecki.VaultNotebook
+```
+
+Sync over SSH works with your existing keys. Credential helpers for HTTPS are
+programs of your system, which the package cannot run.
+
+### From source
+
 You need Python 3.12 or newer and [git](https://git-scm.com/).
 
 ```bash
@@ -124,6 +147,14 @@ mypy                  # types
 With `-e` the app runs from this folder, so changes take effect without
 installing again. All checks also run on GitHub for every pull request.
 
+### Releasing
+
+1. Set the version in `pyproject.toml` and add it to the `<releases>` in
+   `flatpak/io.github.vaultecki.VaultNotebook.metainfo.xml`.
+2. Update `CHANGELOG.md` and merge to `main`.
+3. Publish a release on GitHub with the tag `v<version>`. The Flatpak is then
+   built, tested and attached to the release.
+
 The tests need no display and use neither your settings nor your notes.
 
 | File in `vaultnotebook/` | Content |
@@ -142,7 +173,7 @@ More details are in [DEVELOPMENT.md](DEVELOPMENT.md), changes in
 
 ### Ideas
 
-- Packages for Linux (AppImage) and Windows (exe)
+- Package for Windows (exe)
 - Resolve merge conflicts in the app
 - Choose the git branch in the app
 - Markdown support
@@ -155,4 +186,5 @@ Copyright 2025-2026 ecki. Licensed under the [Apache License 2.0](LICENSE).
 
 The libraries used have their own licenses, some of them GPL and LGPL. See
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md), especially before you
-distribute a packaged version.
+distribute a packaged version. The app in the Flatpak is distributed under the
+[GPL version 3](flatpak/licenses/NOTICE.md).

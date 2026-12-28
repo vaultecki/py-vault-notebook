@@ -1,3 +1,5 @@
+// Copyright 2026 ecki
+// SPDX-License-Identifier: Apache-2.0
 = VaultNotebook manual
 :toc:
 
@@ -254,3 +256,13 @@ Undo the last change and check tables and blocks for a missing end line.
 Something else::
 Please report it at
 link:https://github.com/vaultecki/py-vault-notebook/issues[GitHub].
+
+[[license]]
+== License
+
+VaultNotebook is free software by ecki, licensed under the Apache License 2.0. It
+comes without any warranty. The Flatpak package also contains parts under the GPL,
+so the app in it is distributed under the GPL version 3.
+
+The source code, the licenses and a list of all components used are at
+link:https://github.com/vaultecki/py-vault-notebook[GitHub].

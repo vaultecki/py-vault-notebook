@@ -1215,8 +1215,8 @@ class NotebookApp:
     def __init__(self) -> None:
         self.app = QtWidgets.QApplication(sys.argv)
         self.app.setWindowIcon(QtGui.QIcon(str(LOGO_FILE)))
-        # Wayland finds the icon through vaultnotebook.desktop
-        self.app.setDesktopFileName("vaultnotebook")
+        # Wayland finds the icon through the desktop file of this name
+        self.app.setDesktopFileName(os.environ.get("FLATPAK_ID", "vaultnotebook"))
         self.notes = Notebook()
 
     def run(self) -> None:

@@ -1,0 +1,143 @@
+# Copyright 2025-2026 ecki
+# SPDX-License-Identifier: Apache-2.0
+
+name: Flatpak
+
+# Builds the package for every published release and attaches it there.
+# Pull requests only build it if they change the packaging itself.
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - flatpak/**
+      - pyproject.toml
+      - .github/workflows/flatpak.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  APP_ID: io.github.vaultecki.VaultNotebook
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare the release tag with the version in the files
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          grep -qxF "version = \"${TAG#v}\"" pyproject.toml
+          grep -qF "<release version=\"${TAG#v}\"" "flatpak/$APP_ID.metainfo.xml"
+
+  build:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          manifest-path: flatpak/io.github.vaultecki.VaultNotebook.yaml
+          bundle: VaultNotebook.flatpak
+          branch: stable
+          cache-key: flatpak-${{ hashFiles('flatpak/*.yaml') }}
+          upload-artifact: false
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flatpak
+          path: VaultNotebook*.flatpak
+          if-no-files-found: error
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: flatpak
+      - name: Install the package
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive ./VaultNotebook*.flatpak
+      - name: Check that the license texts are included
+        run: |
+          flatpak run --command=sh "$APP_ID" -c '
+            set -e
+            cd "/app/share/licenses/$FLATPAK_ID"
+            for file in LICENSE NOTICE.md GPL-3.0.txt LGPL-3.0.txt d3.LICENSE git.COPYING git.LGPL-2.1 krb5.NOTICE zlib.LICENSE \
+                ../io.qt.qtwebengine.BaseApp/qt6-qtwebengine/LICENSE.Chromium; do
+              test -s "$file" || { echo "missing: $file"; exit 1; }
+            done
+            cd /app/lib/python3.*/site-packages
+            for package in asciidoc gitdb gitpython smmap vaultnotebook; do
+              find "$package"-*.dist-info -iname "LICENSE*" -size +0 | grep . || { echo "missing: $package"; exit 1; }
+            done
+            echo "Installed Python packages:"
+            ls -d ./*.dist-info
+            echo "License folders:"
+            ls /app/share/licenses /app/share/licenses/*
+          '
+      - name: Run the test suite inside the package
+        run: |
+          # Outside of the source folder, so that the installed code is tested
+          mkdir ~/package-test && cp -r tests ~/package-test/
+          pip install --target ~/package-test/tools pytest
+          dbus-run-session flatpak run --cwd="$HOME/package-test" --command=python3 \
+            --env=PYTHONPATH="$HOME/package-test/tools" --env=QT_QPA_PLATFORM=offscreen \
+            "$APP_ID" -m pytest -p no:cacheprovider tests
+      - name: Start the app
+        run: |
+          flatpak run --command=git "$APP_ID" --version
+          flatpak run --command=ssh "$APP_ID" -V
+          mkdir -p ~/notes ~/.config/ThaNote
+          printf '= Hello\n' > ~/notes/index.asciidoc
+          git config --global user.name Test
+          git config --global user.email test@example.com
+          printf '{"projects": {"notes": {"path": "%s"}}, "last_project": "notes"}' ~/notes > ~/.config/ThaNote/config.json
+          status=0
+          timeout 20 dbus-run-session flatpak run --env=QT_QPA_PLATFORM=offscreen "$APP_ID" > app.log 2>&1 || status=$?
+          cat app.log
+          test "$status" = 124
+          grep -q "Loading asciidoc page" app.log
+
+  publish:
+    if: github.event_name == 'release'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: flatpak
+      - uses: actions/checkout@v7
+        with:
+          path: source
+      - name: Get the source code of the git version in the package
+        run: |
+          url=$(grep -oE 'https://.*/git-[0-9.]+\.tar\.xz' source/flatpak/*.yaml)
+          sum=$(grep -A1 -F "$url" source/flatpak/*.yaml | grep -oE '[0-9a-f]{64}')
+          curl -sSfLO "$url"
+          echo "$sum  $(basename "$url")" | sha256sum -c
+      - name: Attach the package to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          mv VaultNotebook*.flatpak "VaultNotebook-${TAG#v}-x86_64.flatpak"
+          sha256sum VaultNotebook-*.flatpak > "VaultNotebook-${TAG#v}-x86_64.flatpak.sha256"
+          gh release upload "$TAG" VaultNotebook-* git-*.tar.xz --repo "$GITHUB_REPOSITORY"

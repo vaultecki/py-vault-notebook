@@ -5,12 +5,14 @@
 ### Added
 - The status bar always shows the state of the sync, for example *Server not reachable*,
   *Login failed* or *Merge conflict*. A click explains the problem or syncs now
+- The editor asks before it replaces a page that was changed in the meantime, for example by
+  a sync, and shows the differences
 - Leftover changes are committed before syncing, including deleted files
 
 ### Fixed
 - Saving while changes were merged in the background could lose a commit
-- A crash while saving the settings could destroy the list of projects. A damaged file is
-  kept as `config.json.broken`
+- A crash or power failure while saving could destroy the page or the list of projects.
+  Damaged settings are kept as `config.json.broken`
 - The search could show the old text of a page for up to 5 minutes
 - Links in comments and code blocks no longer count in the graph and on the maintenance page
 - A failed commit was only written to the log. Now a message explains it when saving, and

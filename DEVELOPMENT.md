@@ -145,7 +145,7 @@ def load_document(
     ├── searchcontroller.py  # Search box
     ├── gitcontroller.py # Opening the repository, sync state, git dialogs
     ├── newfiledialog.py # Dialog for new pages
-    ├── configfile.py    # Saving the settings safely
+    ├── safewrite.py     # Saving notes and settings safely
     ├── editpage.py      # Document editor
     ├── notegit.py       # Git integration
     ├── converter.py     # Conversion of AsciiDoc to HTML

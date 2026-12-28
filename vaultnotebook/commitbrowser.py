@@ -1,20 +1,16 @@
 # Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
-"""
-Commit browser dialog for displaying Git commit history.
-"""
+"""Commit browser dialog for displaying Git commit history."""
+
 from PySide6 import QtCore, QtGui, QtWidgets
 
 
 class CommitBrowserDialog(QtWidgets.QDialog):
-    """
-    Simple non-modal dialog that displays Git commit log.
-    """
+    """Simple non-modal dialog that displays Git commit log."""
 
     def __init__(self, log_text: str, parent=None):
-        """
-        Initialize commit browser dialog.
+        """Initialize commit browser dialog.
 
         Args:
             log_text: Formatted commit log text
@@ -31,9 +27,7 @@ class CommitBrowserDialog(QtWidgets.QDialog):
         text_field.setReadOnly(True)
 
         # Use monospace font for clean alignment
-        font = QtGui.QFontDatabase.systemFont(
-            QtGui.QFontDatabase.SystemFont.FixedFont
-        )
+        font = QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.SystemFont.FixedFont)
         text_field.setFont(font)
         text_field.setPlainText(log_text)
 

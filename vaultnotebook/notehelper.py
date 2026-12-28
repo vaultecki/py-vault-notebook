@@ -1,19 +1,20 @@
 # Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
-"""
-Helper functions for AsciiDoc conversion and file searching.
-"""
-import asciidoc
+"""Helper functions for AsciiDoc conversion and file searching."""
+
 import difflib
 import html
-import logging
 import io
-import re
+import logging
 import os
+import re
 import time
 import urllib.parse
-from typing import Any, Collection, List, Tuple, Dict, Optional
+from collections.abc import Collection
+from typing import Any
+
+import asciidoc
 
 # Configuration
 MAX_FILE_KB = 300
@@ -24,21 +25,19 @@ logger = logging.getLogger(__name__)
 
 
 class SearchIndex:
-    """
-    Cache for file contents to improve search performance.
-    """
+    """Cache for file contents to improve search performance."""
+
     def __init__(self, expiry_seconds: int = CACHE_EXPIRY_SECONDS):
-        self.cache: Dict[str, str] = {}
-        self.cache_time: Dict[str, float] = {}
+        self.cache: dict[str, str] = {}
+        self.cache_time: dict[str, float] = {}
         self.expiry_seconds = expiry_seconds
 
-    def get_file_content(self, file_path: str) -> Optional[str]:
-        """
-        Get file content from cache or read from disk.
-        
+    def get_file_content(self, file_path: str) -> str | None:
+        """Get file content from cache or read from disk.
+
         Args:
             file_path: Path to the file
-            
+
         Returns:
             File content as string or None if error
         """
@@ -46,27 +45,29 @@ class SearchIndex:
             # Check if file exists
             if not os.path.exists(file_path):
                 return None
-                
+
             mtime = os.path.getmtime(file_path)
             current_time = time.time()
-            
+
             # Check cache validity
-            if (file_path in self.cache and 
-                file_path in self.cache_time and
-                self.cache_time[file_path] >= mtime and
-                (current_time - self.cache_time[file_path]) < self.expiry_seconds):
+            if (
+                file_path in self.cache
+                and file_path in self.cache_time
+                and self.cache_time[file_path] >= mtime
+                and (current_time - self.cache_time[file_path]) < self.expiry_seconds
+            ):
                 return self.cache[file_path]
-            
+
             # Read file
-            with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+            with open(file_path, encoding="utf-8", errors="ignore") as f:
                 content = f.read()
-            
+
             # Update cache
             self.cache[file_path] = content
             self.cache_time[file_path] = current_time
-            
+
             return content
-            
+
         except Exception as e:
             logger.error(f"Error reading file {file_path}: {e}")
             return None
@@ -81,14 +82,15 @@ class SearchIndex:
         """Remove expired entries from cache."""
         current_time = time.time()
         expired_keys = [
-            key for key, timestamp in self.cache_time.items()
+            key
+            for key, timestamp in self.cache_time.items()
             if (current_time - timestamp) >= self.expiry_seconds
         ]
-        
+
         for key in expired_keys:
             self.cache.pop(key, None)
             self.cache_time.pop(key, None)
-            
+
         if expired_keys:
             logger.info(f"Removed {len(expired_keys)} expired cache entries")
 
@@ -98,15 +100,14 @@ _search_index = SearchIndex()
 
 
 def text_2_html(text_in: str) -> str:
-    """
-    Convert AsciiDoc text to HTML.
-    
+    """Convert AsciiDoc text to HTML.
+
     Args:
         text_in: AsciiDoc formatted text
-        
+
     Returns:
         HTML formatted text
-        
+
     Raises:
         Exception: If AsciiDoc conversion fails
     """
@@ -121,29 +122,28 @@ def text_2_html(text_in: str) -> str:
 
 
 def search_files(
-    search_text: str, 
-    files: List[str], 
-    project_path: str, 
+    search_text: str,
+    files: list[str],
+    project_path: str,
     cut_off: float = 0.8,
-    max_results: int = 50
+    max_results: int = 50,
 ) -> str:
-    """
-    Search for text in files with semantic ranking.
-    
+    """Search for text in files with semantic ranking.
+
     Args:
         search_text: Text to search for
         files: List of file paths to search in
         project_path: Base path of the project
         cut_off: Minimum relevance score (currently unused)
         max_results: Maximum number of results to return
-        
+
     Returns:
         AsciiDoc formatted search results
     """
     logger.info(f"Semantic search for: {search_text}")
     search_l = search_text.lower()
-    results: List[Tuple[str, float]] = []
-    
+    results: list[tuple[str, float]] = []
+
     # Clean expired cache entries
     _search_index.remove_expired()
 
@@ -181,7 +181,7 @@ def search_files(
 
     # Sort by descending score
     results.sort(key=lambda x: x[1], reverse=True)
-    
+
     # Limit results
     results = results[:max_results]
 
@@ -190,13 +190,12 @@ def search_files(
 
 
 def _compute_filename_score(search: str, filename: str) -> float:
-    """
-    Compute relevance score based only on filename.
-    
+    """Compute relevance score based only on filename.
+
     Args:
         search: Search term (lowercase)
         filename: Filename to check
-        
+
     Returns:
         Relevance score
     """
@@ -217,14 +216,13 @@ def _compute_filename_score(search: str, filename: str) -> float:
 
 
 def compute_relevance_score(search: str, filename: str, text: str) -> float:
-    """
-    Compute relevance score for a file based on search term.
-    
+    """Compute relevance score for a file based on search term.
+
     Args:
         search: Search term (lowercase)
         filename: Filename
         text: File content
-        
+
     Returns:
         Relevance score (higher is better)
     """
@@ -277,27 +275,26 @@ def compute_relevance_score(search: str, filename: str, text: str) -> float:
     return score
 
 
-def _format_search_results(search_text: str, results: List[Tuple[str, float]]) -> str:
-    """
-    Format search results as AsciiDoc.
-    
+def _format_search_results(search_text: str, results: list[tuple[str, float]]) -> str:
+    """Format search results as AsciiDoc.
+
     Args:
         search_text: Original search query
         results: List of (filename, score) tuples
-        
+
     Returns:
         AsciiDoc formatted results
     """
-    result_text = f"== Results for \"{search_text}\"\n\n"
+    result_text = f'== Results for "{search_text}"\n\n'
 
     if not results:
         return result_text + "_No results found._\n"
 
     result_text += f"=== Found {len(results)} results (ranked by relevance)\n\n"
-    
+
     for fname, score in results:
         result_text += f"* link:{fname}[{fname}] — score {score:.2f}\n"
-        
+
     return result_text
 
 
@@ -306,9 +303,8 @@ def clear_search_cache() -> None:
     _search_index.clear_cache()
 
 
-def resolve_link(source: str, link: str, known_files: Collection[str]) -> Optional[str]:
-    """
-    Resolve a link the way the viewer does.
+def resolve_link(source: str, link: str, known_files: Collection[str]) -> str | None:
+    """Resolve a link the way the viewer does.
 
     Links are relative to the document that contains them. If that target does
     not exist, a link relative to the project root is accepted as well.
@@ -338,46 +334,45 @@ def resolve_link(source: str, link: str, known_files: Collection[str]) -> Option
     return target
 
 
-def analyze_wiki_structure(files: List[str], project_path: str) -> Dict[str, Any]:
-    """
-    Analyze wiki structure to find orphaned files and wanted files.
-    
+def analyze_wiki_structure(files: list[str], project_path: str) -> dict[str, Any]:
+    """Analyze wiki structure to find orphaned files and wanted files.
+
     Args:
         files: List of file paths in the project
         project_path: Base path of the project
-        
+
     Returns:
         Dictionary with 'orphaned' and 'wanted' file lists
     """
     logger.info("Analyzing wiki structure...")
-    
+
     # Filter for AsciiDoc files to scan for links
-    adoc_files = [f for f in files if f.endswith(('.adoc', '.asciidoc'))]
-    
+    adoc_files = [f for f in files if f.endswith((".adoc", ".asciidoc"))]
+
     # All files that could be referenced
-    all_files = {f.replace(os.path.sep, '/') for f in files}
-    
+    all_files = {f.replace(os.path.sep, "/") for f in files}
+
     # Track all links found
-    all_links: Dict[str, List[str]] = {}  # target -> [source files]
-    
+    all_links: dict[str, list[str]] = {}  # target -> [source files]
+
     # Analyze each AsciiDoc file for links
     for file in adoc_files:
         file_path = os.path.join(project_path, file)
-        
+
         try:
             content = _search_index.get_file_content(file_path)
             if not content:
                 continue
-            
+
             # Find all AsciiDoc links: link:target[text]
-            link_matches = re.findall(r'link:([^\[]+)\[', content)
-            
+            link_matches = re.findall(r"link:([^\[]+)\[", content)
+
             # Find all image references: image:target[] or image::target[]
-            image_matches = re.findall(r'image::?([^\[]+)\[', content)
-            
+            image_matches = re.findall(r"image::?([^\[]+)\[", content)
+
             # Combine all references
             all_matches = link_matches + image_matches
-            
+
             for link in all_matches:
                 target_path = resolve_link(file, link, all_files)
                 if target_path is None:
@@ -387,76 +382,63 @@ def analyze_wiki_structure(files: List[str], project_path: str) -> Dict[str, Any
                 if target_path not in all_links:
                     all_links[target_path] = []
                 all_links[target_path].append(file)
-                
+
         except Exception as e:
             logger.error(f"Error analyzing file {file}: {e}")
             continue
-    
+
     # Find orphaned files (files with no incoming links)
     orphaned = []
     for file in files:
         # Normalize file path
-        normalized_file = file.replace(os.path.sep, '/')
-        
+        normalized_file = file.replace(os.path.sep, "/")
+
         # Skip index files
-        if file.endswith(('index.adoc', 'index.asciidoc')):
+        if file.endswith(("index.adoc", "index.asciidoc")):
             continue
-        
+
         # Skip .gitignore and other git files
-        if file.startswith('.git'):
+        if file.startswith(".git"):
             continue
-            
+
         # Check if file has any incoming links
         if normalized_file not in all_links:
             orphaned.append(file)
-    
+
     # Find wanted files (links to non-existent files)
     wanted = []
     for target_path, source_files in all_links.items():
         # Check if target exists
         full_path = os.path.join(project_path, target_path)
         if not os.path.exists(full_path):
-            wanted.append({
-                'target': target_path,
-                'sources': source_files
-            })
-    
+            wanted.append({"target": target_path, "sources": source_files})
+
     # Categorize orphaned files by type
-    orphaned_by_type = {
-        'documents': [],
-        'images': [],
-        'pdfs': [],
-        'other': []
-    }
-    
+    orphaned_by_type = {"documents": [], "images": [], "pdfs": [], "other": []}
+
     for file in orphaned:
         ext = os.path.splitext(file)[1].lower()
-        if ext in ['.adoc', '.asciidoc', '.txt', '.md']:
-            orphaned_by_type['documents'].append(file)
-        elif ext in ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.svg']:
-            orphaned_by_type['images'].append(file)
-        elif ext in ['.pdf']:
-            orphaned_by_type['pdfs'].append(file)
+        if ext in [".adoc", ".asciidoc", ".txt", ".md"]:
+            orphaned_by_type["documents"].append(file)
+        elif ext in [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg"]:
+            orphaned_by_type["images"].append(file)
+        elif ext in [".pdf"]:
+            orphaned_by_type["pdfs"].append(file)
         else:
-            orphaned_by_type['other'].append(file)
-    
+            orphaned_by_type["other"].append(file)
+
     # Sort results
     for category in orphaned_by_type.values():
         category.sort()
-    wanted.sort(key=lambda x: x['target'])
-    
+    wanted.sort(key=lambda x: x["target"])
+
     logger.info(f"Found {len(orphaned)} orphaned files and {len(wanted)} wanted files")
-    
-    return {
-        'orphaned': orphaned,
-        'orphaned_by_type': orphaned_by_type,
-        'wanted': wanted
-    }
+
+    return {"orphaned": orphaned, "orphaned_by_type": orphaned_by_type, "wanted": wanted}
 
 
-def generate_folder_page(folder: str, files: List[str]) -> str:
-    """
-    Generate an overview of a folder that has no index page.
+def generate_folder_page(folder: str, files: list[str]) -> str:
+    """Generate an overview of a folder that has no index page.
 
     Args:
         folder: Folder relative to the project root, with '/'
@@ -470,7 +452,7 @@ def generate_folder_page(folder: str, files: List[str]) -> str:
     for file in files:
         if not file.startswith(prefix):
             continue
-        name, _, rest = file[len(prefix):].partition("/")
+        name, _, rest = file[len(prefix) :].partition("/")
         if rest:
             subfolders.add(name + "/")
         else:
@@ -492,93 +474,96 @@ def generate_folder_page(folder: str, files: List[str]) -> str:
     return result
 
 
-def generate_special_page(files: List[str], project_path: str) -> str:
-    """
-    Generate a special maintenance page with orphaned and wanted files.
-    
+def generate_special_page(files: list[str], project_path: str) -> str:
+    """Generate a special maintenance page with orphaned and wanted files.
+
     Args:
         files: List of file paths in the project
         project_path: Base path of the project
-        
+
     Returns:
         AsciiDoc formatted special page
     """
     analysis = analyze_wiki_structure(files, project_path)
-    
+
     result = "= Wiki maintenance\n\n"
     result += "This page helps to maintain the wiki.\n\n"
-    
+
     # Orphaned files section
     result += "== Orphaned files\n\n"
     result += f"Files without incoming links: *{len(analysis['orphaned'])}*\n\n"
-    
-    orphaned_by_type = analysis['orphaned_by_type']
-    
+
+    orphaned_by_type = analysis["orphaned_by_type"]
+
     # Documents
-    if orphaned_by_type['documents']:
+    if orphaned_by_type["documents"]:
         result += "=== Documents\n\n"
         result += f"Orphaned documents: *{len(orphaned_by_type['documents'])}*\n\n"
-        for page in orphaned_by_type['documents']:
+        for page in orphaned_by_type["documents"]:
             result += f"* link:{page}[{page}]\n"
         result += "\n"
-    
+
     # Images
-    if orphaned_by_type['images']:
+    if orphaned_by_type["images"]:
         result += "=== Images\n\n"
         result += f"Orphaned images: *{len(orphaned_by_type['images'])}*\n\n"
-        for img in orphaned_by_type['images']:
+        for img in orphaned_by_type["images"]:
             result += f"* link:{img}[{img}]\n"
         result += "\n"
-    
+
     # PDFs
-    if orphaned_by_type['pdfs']:
+    if orphaned_by_type["pdfs"]:
         result += "=== PDF files\n\n"
         result += f"Orphaned PDFs: *{len(orphaned_by_type['pdfs'])}*\n\n"
-        for pdf in orphaned_by_type['pdfs']:
+        for pdf in orphaned_by_type["pdfs"]:
             result += f"* link:{pdf}[{pdf}]\n"
         result += "\n"
-    
+
     # Other files
-    if orphaned_by_type['other']:
+    if orphaned_by_type["other"]:
         result += "=== Other files\n\n"
         result += f"Other orphaned files: *{len(orphaned_by_type['other'])}*\n\n"
-        for other in orphaned_by_type['other']:
+        for other in orphaned_by_type["other"]:
             result += f"* link:{other}[{other}]\n"
         result += "\n"
-    
-    if not analysis['orphaned']:
+
+    if not analysis["orphaned"]:
         result += "_No orphaned files found._\n\n"
-    
+
     # Wanted files section
     result += "== Wanted files\n\n"
     result += f"Links to missing files: *{len(analysis['wanted'])}*\n\n"
-    
-    if analysis['wanted']:
+
+    if analysis["wanted"]:
         result += "These files are linked but do not exist:\n\n"
-        for item in analysis['wanted']:
+        for item in analysis["wanted"]:
             result += f"=== {item['target']}\n\n"
             result += "Linked from:\n\n"
-            for source in item['sources']:
+            for source in item["sources"]:
                 result += f"* link:{source}[{source}]\n"
             result += "\n"
     else:
         result += "_All linked files exist._\n"
-    
+
     result += "\n"
-    
+
     # Statistics
     result += "== Statistics\n\n"
-    
+
     all_file_count = len(files)
-    adoc_files = [f for f in files if f.endswith(('.adoc', '.asciidoc'))]
-    image_files = [f for f in files if f.endswith(('.png', '.jpg', '.jpeg', '.gif', '.bmp', '.svg'))]
-    pdf_files = [f for f in files if f.endswith('.pdf')]
-    
+    adoc_files = [f for f in files if f.endswith((".adoc", ".asciidoc"))]
+    image_files = [
+        f for f in files if f.endswith((".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg"))
+    ]
+    pdf_files = [f for f in files if f.endswith(".pdf")]
+
     result += f"* Total files: *{all_file_count}*\n"
     result += f"* Documents (.adoc): *{len(adoc_files)}*\n"
     result += f"* Images: *{len(image_files)}*\n"
     result += f"* PDF files: *{len(pdf_files)}*\n"
-    result += f"* Other files: *{all_file_count - len(adoc_files) - len(image_files) - len(pdf_files)}*\n"
+    result += (
+        f"* Other files: *{all_file_count - len(adoc_files) - len(image_files) - len(pdf_files)}*\n"
+    )
     result += "\n"
     result += f"* Orphaned files: *{len(analysis['orphaned'])}*\n"
     result += f"  ** Documents: *{len(orphaned_by_type['documents'])}*\n"
@@ -588,5 +573,5 @@ def generate_special_page(files: List[str], project_path: str) -> str:
     result += "\n"
     result += f"* Wanted files: *{len(analysis['wanted'])}*\n"
     result += f"* Files with incoming links: *{all_file_count - len(analysis['orphaned'])}*\n"
-    
+
     return result

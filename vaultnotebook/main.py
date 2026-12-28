@@ -1,10 +1,10 @@
 # Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
-"""
-Main application file for Notebook application.
+"""Main application file for Notebook application.
 Handles project management, file viewing, and Git integration.
 """
+
 import datetime
 import html
 import json
@@ -13,40 +13,40 @@ import os
 import pathlib
 import sys
 import time
-from typing import Optional, Dict
 
 from PySide6 import QtCore, QtGui, QtWebEngineCore, QtWebEngineWidgets, QtWidgets
 
-from vaultnotebook import editpage
-from vaultnotebook import notegit
-from vaultnotebook import notehelper
-from vaultnotebook import commitbrowser
-from vaultnotebook import gitconfig
-from vaultnotebook import historyviewer
-from vaultnotebook import graphview
+from vaultnotebook import (
+    commitbrowser,
+    editpage,
+    gitconfig,
+    graphview,
+    historyviewer,
+    notegit,
+    notehelper,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class NotebookPage(QtWebEngineCore.QWebEnginePage):
-    """
-    Custom WebEnginePage to customize link navigation handling.
+    """Custom WebEnginePage to customize link navigation handling.
 
     Signals:
         nav_link_clicked_internal_signal: Emitted for internal file links
         nav_link_clicked_external_signal: Emitted for external URLs
     """
+
     nav_link_clicked_internal_signal = QtCore.Signal(QtCore.QUrl)
     nav_link_clicked_external_signal = QtCore.Signal(QtCore.QUrl)
 
     def acceptNavigationRequest(
-            self,
-            url: QtCore.QUrl,
-            _type: QtWebEngineCore.QWebEnginePage.NavigationType,
-            isMainFrame: bool
+        self,
+        url: QtCore.QUrl,
+        _type: QtWebEngineCore.QWebEnginePage.NavigationType,
+        isMainFrame: bool,
     ) -> bool:
-        """
-        Handle navigation requests and emit appropriate signals.
+        """Handle navigation requests and emit appropriate signals.
 
         Args:
             url: Target URL
@@ -80,8 +80,7 @@ class NotebookPage(QtWebEngineCore.QWebEnginePage):
 
 
 class Notebook(QtWidgets.QMainWindow):
-    """
-    Main notebook application window.
+    """Main notebook application window.
     Manages projects, files, and provides AsciiDoc viewing and editing.
     """
 
@@ -89,18 +88,18 @@ class Notebook(QtWidgets.QMainWindow):
         super().__init__()
 
         # Initialize variables
-        self.config_filename: Optional[pathlib.Path] = None
-        self.data: Dict = {}
-        self.current_file_name: Optional[str] = None
-        self.commit_browser: Optional[commitbrowser.CommitBrowserDialog] = None
-        self.repo: Optional[notegit.NoteGit] = None
+        self.config_filename: pathlib.Path | None = None
+        self.data: dict = {}
+        self.current_file_name: str | None = None
+        self.commit_browser: commitbrowser.CommitBrowserDialog | None = None
+        self.repo: notegit.NoteGit | None = None
 
         # Initialize UI elements
         self.project_drop_down = QtWidgets.QComboBox()
         self.search_box = QtWidgets.QComboBox()
         self.breadcrumb = QtWidgets.QLabel()
         self.breadcrumb.linkActivated.connect(self.on_breadcrumb_clicked)
-        self.setWindowTitle('Notebook')
+        self.setWindowTitle("Notebook")
 
         # Read configuration
         self.read_config()
@@ -114,7 +113,7 @@ class Notebook(QtWidgets.QMainWindow):
         self.web_page.nav_link_clicked_internal_signal.connect(self.on_internal_url, queued)
         self.web_page.nav_link_clicked_external_signal.connect(self.on_external_url, queued)
         self.web_engine_view.setPage(self.web_page)
-        
+
         # Connect to URL change events to track current file
         self.web_page.urlChanged.connect(self.on_url_changed)
 
@@ -143,8 +142,8 @@ class Notebook(QtWidgets.QMainWindow):
                     self,
                     "No project",
                     "No project found. Do you want to create a new one?",
-                    QtWidgets.QMessageBox.StandardButton.Yes |
-                    QtWidgets.QMessageBox.StandardButton.No
+                    QtWidgets.QMessageBox.StandardButton.Yes
+                    | QtWidgets.QMessageBox.StandardButton.No,
                 )
                 if result != QtWidgets.QMessageBox.StandardButton.Yes:
                     logger.error("No projects available, exiting")
@@ -169,15 +168,14 @@ class Notebook(QtWidgets.QMainWindow):
                     self,
                     "Error",
                     f"Project {project_name} could not be loaded:\n{e}\n\n"
-                    "The project will be removed from the configuration. Its files are kept."
+                    "The project will be removed from the configuration. Its files are kept.",
                 )
                 projects.pop(project_name)
                 self._remove_from_drop_down(project_name)
                 self.write_config()
 
     def _open_repository(self, project_path: str) -> None:
-        """
-        Open the repository of a project and shut down the previous one.
+        """Open the repository of a project and shut down the previous one.
 
         The old git thread has to be stopped first: Qt aborts the application
         when a running QThread is garbage collected.
@@ -221,8 +219,7 @@ class Notebook(QtWidgets.QMainWindow):
         self.edit_page_window.show_history_requested.connect(self.on_show_file_history)
 
     def on_external_url(self, url: QtCore.QUrl) -> None:
-        """
-        Handle external URL click with user confirmation.
+        """Handle external URL click with user confirmation.
 
         Args:
             url: External URL to open
@@ -231,23 +228,16 @@ class Notebook(QtWidgets.QMainWindow):
             self,
             "Open external link",
             f"Are you sure you want to open the URL '{url.toString()}' in an external browser?",
-            QtWidgets.QMessageBox.StandardButton.Yes |
+            QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No,
             QtWidgets.QMessageBox.StandardButton.No,
-            QtWidgets.QMessageBox.StandardButton.No
         )
 
         if reply == QtWidgets.QMessageBox.StandardButton.Yes:
             logger.debug(f"Opening link {url.toString()} in external browser")
             QtGui.QDesktopServices.openUrl(url)
 
-    def open_editor_window(
-            self,
-            project_data: Dict,
-            project_name: str,
-            file_name: str
-    ) -> None:
-        """
-        Load data into editor window and show it.
+    def open_editor_window(self, project_data: dict, project_name: str, file_name: str) -> None:
+        """Load data into editor window and show it.
 
         Args:
             project_data: Project configuration
@@ -264,7 +254,7 @@ class Notebook(QtWidgets.QMainWindow):
                 project_data=project_data,
                 project_name=project_name,
                 file_name=file_name,
-                file_list=file_list
+                file_list=file_list,
             )
 
             geometry = self.data.get("edit_window_geometry", [300, 300, 600, 600])
@@ -273,11 +263,7 @@ class Notebook(QtWidgets.QMainWindow):
 
         except Exception as e:
             logger.error(f"Failed to load document into editor: {e}")
-            QtWidgets.QMessageBox.warning(
-                self,
-                "Error",
-                f"Could not open the editor:\n{e}"
-            )
+            QtWidgets.QMessageBox.warning(self, "Error", f"Could not open the editor:\n{e}")
 
     def read_config(self) -> None:
         """Read configuration from JSON file."""
@@ -328,9 +314,7 @@ class Notebook(QtWidgets.QMainWindow):
         """Create or add a new project."""
         logger.debug("Creating new project")
 
-        project_path_str = QtWidgets.QFileDialog.getExistingDirectory(
-            self, "Select Directory"
-        )
+        project_path_str = QtWidgets.QFileDialog.getExistingDirectory(self, "Select Directory")
 
         if not project_path_str:
             logger.warning("No directory selected")
@@ -342,9 +326,7 @@ class Notebook(QtWidgets.QMainWindow):
         # Check if project already exists
         if self.data.get("projects", {}).get(project_name, False):
             QtWidgets.QMessageBox.information(
-                self,
-                "Add Project",
-                "The project is already in the list"
+                self, "Add Project", "The project is already in the list"
             )
             logger.error("Project already in list")
             return
@@ -366,12 +348,10 @@ class Notebook(QtWidgets.QMainWindow):
             try:
                 filepath.write_text(text_str, encoding="utf-8")
                 logger.info(f"New index file created: {filepath}")
-            except IOError as e:
+            except OSError as e:
                 logger.error(f"Could not write index file {filepath}: {e}")
                 QtWidgets.QMessageBox.critical(
-                    self,
-                    "Error",
-                    f"Could not create the index file:\n{e}"
+                    self, "Error", f"Could not create the index file:\n{e}"
                 )
                 return
         else:
@@ -379,13 +359,15 @@ class Notebook(QtWidgets.QMainWindow):
 
         # Add project to config
         projects = self.data.get("projects", {})
-        projects.update({
-            project_name: {
-                "path": project_path_str,
-                "create_date": time.time(),
-                "last_ascii_file": index_file
+        projects.update(
+            {
+                project_name: {
+                    "path": project_path_str,
+                    "create_date": time.time(),
+                    "last_ascii_file": index_file,
+                }
             }
-        })
+        )
         self.data.update({"projects": projects})
         self.data.update({"last_project": project_name})
 
@@ -401,9 +383,7 @@ class Notebook(QtWidgets.QMainWindow):
         except Exception as e:
             logger.error(f"Failed to initialize git: {e}")
             QtWidgets.QMessageBox.warning(
-                self,
-                "Warning",
-                f"Could not initialize the git repository:\n{e}"
+                self, "Warning", f"Could not initialize the git repository:\n{e}"
             )
 
         self.load_page()
@@ -425,11 +405,7 @@ class Notebook(QtWidgets.QMainWindow):
             self._open_repository(project_path)
         except Exception as e:
             logger.error(f"Failed to load project: {e}")
-            QtWidgets.QMessageBox.critical(
-                self,
-                "Error",
-                f"Could not load the project:\n{e}"
-            )
+            QtWidgets.QMessageBox.critical(self, "Error", f"Could not load the project:\n{e}")
             return
 
         self.load_page()
@@ -470,19 +446,19 @@ class Notebook(QtWidgets.QMainWindow):
         open_git_button = QtWidgets.QPushButton("Commits")
         hbox.addWidget(open_git_button)
         open_git_button.clicked.connect(self.on_show_commits)
-        
+
         # Git config button
         git_config_button = QtWidgets.QPushButton("⚙️")
         git_config_button.setToolTip("Git configuration - remotes and user")
         hbox.addWidget(git_config_button)
         git_config_button.clicked.connect(self.on_show_git_config)
-        
+
         # Special page button
         special_button = QtWidgets.QPushButton("🔧")
         special_button.setToolTip("Wiki maintenance - orphaned and wanted pages")
         hbox.addWidget(special_button)
         special_button.clicked.connect(self.on_show_special_page)
-        
+
         # Graph view button
         graph_button = QtWidgets.QPushButton("📊")
         graph_button.setToolTip("Graph view - visualize the wiki structure")
@@ -490,7 +466,7 @@ class Notebook(QtWidgets.QMainWindow):
         graph_button.clicked.connect(self.on_show_graph_view)
 
         # Add/New project button
-        add_project_button = QtWidgets.QPushButton('Add / New Project', self)
+        add_project_button = QtWidgets.QPushButton("Add / New Project", self)
         hbox2.addWidget(add_project_button)
         add_project_button.clicked.connect(self.create_new_project)
 
@@ -535,20 +511,14 @@ class Notebook(QtWidgets.QMainWindow):
             return
 
         if not self.repo:
-            QtWidgets.QMessageBox.warning(
-                self, "Error", "No repository loaded"
-            )
+            QtWidgets.QMessageBox.warning(self, "Error", "No repository loaded")
             return
 
         try:
             log_text = self.repo.get_commit_log()
         except Exception as e:
             logger.error(f"Could not get git log: {e}")
-            QtWidgets.QMessageBox.warning(
-                self,
-                "Error",
-                f"Could not read the git log:\n{e}"
-            )
+            QtWidgets.QMessageBox.warning(self, "Error", f"Could not read the git log:\n{e}")
             return
 
         # Create and show dialog (non-modal with .show())
@@ -570,129 +540,110 @@ class Notebook(QtWidgets.QMainWindow):
     def on_show_git_config(self) -> None:
         """Show Git configuration dialog."""
         logger.info("Showing Git configuration dialog")
-        
+
         if not self.repo:
-            QtWidgets.QMessageBox.warning(
-                self, "Error", "No repository loaded"
-            )
+            QtWidgets.QMessageBox.warning(self, "Error", "No repository loaded")
             return
-        
+
         try:
             dialog = gitconfig.GitConfigDialog(self.repo, self)
             dialog.exec()
         except Exception as e:
             logger.error(f"Error opening Git config dialog: {e}")
             QtWidgets.QMessageBox.critical(
-                self,
-                "Error",
-                f"Could not open the git configuration:\n{e}"
+                self, "Error", f"Could not open the git configuration:\n{e}"
             )
 
     def on_show_file_history(self, file_name: str) -> None:
-        """
-        Show file history dialog.
-        
+        """Show file history dialog.
+
         Args:
             file_name: Relative path to file
         """
         logger.info(f"Showing file history for: {file_name}")
-        
+
         if not self.repo:
-            QtWidgets.QMessageBox.warning(
-                self, "Error", "No repository loaded"
-            )
+            QtWidgets.QMessageBox.warning(self, "Error", "No repository loaded")
             return
-        
+
         try:
-            dialog = historyviewer.HistoryViewerDialog(
-                self.repo, file_name, self._dialog_parent()
-            )
+            dialog = historyviewer.HistoryViewerDialog(self.repo, file_name, self._dialog_parent())
             dialog.exec()
         except Exception as e:
             logger.error(f"Error opening history viewer: {e}")
             QtWidgets.QMessageBox.critical(
-                self,
-                "Error",
-                f"Could not open the version history:\n{e}"
+                self, "Error", f"Could not open the version history:\n{e}"
             )
 
     def on_show_special_page(self) -> None:
         """Show special maintenance page with orphaned and wanted pages."""
         logger.info("Generating special maintenance page")
-        
+
         if not self.repo:
-            QtWidgets.QMessageBox.warning(
-                self, "Error", "No repository loaded"
-            )
+            QtWidgets.QMessageBox.warning(self, "Error", "No repository loaded")
             return
-        
+
         project_name = self.project_drop_down.currentText()
         project_path = self.data.get("projects", {}).get(project_name, {}).get("path", "")
-        
+
         if not project_path:
             logger.warning("No project path found")
             return
-        
+
         try:
             # Get all files
             file_list = self.repo.list_all_files()
-            
+
             # Generate special page content
             special_content = notehelper.generate_special_page(file_list, project_path)
-            
+
             # Convert to HTML
             html_text = notehelper.text_2_html(special_content)
-            
+
             # Display in web view
             base_url = QtCore.QUrl.fromLocalFile(project_path + os.path.sep)
             self.web_page.setHtml(html_text, base_url)
-            
+
             logger.info("Special page generated successfully")
-            
+
         except Exception as e:
             logger.error(f"Error generating special page: {e}")
             QtWidgets.QMessageBox.critical(
-                self, 
-                "Error", 
-                f"Could not generate the maintenance page:\n{e}"
+                self, "Error", f"Could not generate the maintenance page:\n{e}"
             )
 
     def on_show_graph_view(self) -> None:
         """Show interactive graph visualization of wiki structure."""
         logger.info("Generating graph visualization")
-        
+
         if not self.repo:
-            QtWidgets.QMessageBox.warning(
-                self, "Error", "No repository loaded"
-            )
+            QtWidgets.QMessageBox.warning(self, "Error", "No repository loaded")
             return
-        
+
         project_name = self.project_drop_down.currentText()
         project_path = self.data.get("projects", {}).get(project_name, {}).get("path", "")
-        
+
         if not project_path:
             logger.warning("No project path found")
             return
-        
+
         try:
             # Get all files
             file_list = self.repo.list_all_files()
-            
+
             # Generate graph HTML
             graph_html = graphview.generate_graph_html(file_list, project_path)
-            
+
             # Display in web view
             base_url = QtCore.QUrl.fromLocalFile(project_path + os.path.sep)
             self.web_page.setHtml(graph_html, base_url)
-            
+
             logger.info("Graph view generated successfully")
-            
+
         except Exception as e:
             logger.error(f"Error generating graph view: {e}")
             QtWidgets.QMessageBox.critical(
-                self, 
-                "Error", 
-                f"Could not generate the graph view:\n{e}"
+                self, "Error", f"Could not generate the graph view:\n{e}"
             )
 
     def on_search_local(self) -> None:
@@ -733,13 +684,10 @@ class Notebook(QtWidgets.QMainWindow):
             self.web_page.setHtml(html_text, base_url)
         except Exception as e:
             logger.error(f"Search error: {e}")
-            QtWidgets.QMessageBox.warning(
-                self, "Error", f"Search failed:\n{e}"
-            )
+            QtWidgets.QMessageBox.warning(self, "Error", f"Search failed:\n{e}")
 
-    def load_page(self, file_name: Optional[str] = None) -> None:
-        """
-        Load and display a page.
+    def load_page(self, file_name: str | None = None) -> None:
+        """Load and display a page.
 
         Args:
             file_name: Relative path to file, or None for index file
@@ -774,27 +722,32 @@ class Notebook(QtWidgets.QMainWindow):
         except ValueError:
             logger.error(f"Security: File {full_file_path} outside project path")
             QtWidgets.QMessageBox.warning(
-                self,
-                "Security error",
-                "The file is outside the project directory"
+                self, "Security error", "The file is outside the project directory"
             )
             return
 
         file_extension = file_name.split(".")[-1].lower()
 
         # Handle different file types
-        if file_extension in ["htm", "html", "txt", "md", "jpg", "png", "jpeg", "gif", "svg", "bmp"]:
+        if file_extension in [
+            "htm",
+            "html",
+            "txt",
+            "md",
+            "jpg",
+            "png",
+            "jpeg",
+            "gif",
+            "svg",
+            "bmp",
+        ]:
             logger.info(f"Opening file in webview: {full_file_path}")
-            self.web_page.load(
-                QtCore.QUrl(pathlib.Path(full_file_path).absolute().as_uri())
-            )
+            self.web_page.load(QtCore.QUrl(pathlib.Path(full_file_path).absolute().as_uri()))
             return
 
         if file_extension in ["pdf", "ppt", "doc", "docx"]:
             logger.info(f"Opening file externally: {full_file_path}")
-            self.on_external_url(
-                QtCore.QUrl(pathlib.Path(full_file_path).absolute().as_uri())
-            )
+            self.on_external_url(QtCore.QUrl(pathlib.Path(full_file_path).absolute().as_uri()))
             return
 
         # Handle AsciiDoc files
@@ -803,7 +756,7 @@ class Notebook(QtWidgets.QMainWindow):
             self.current_file_name = file_name
 
             try:
-                with open(full_file_path, "r", encoding="utf-8") as ascii_file:
+                with open(full_file_path, encoding="utf-8") as ascii_file:
                     text_in = ascii_file.read()
             except FileNotFoundError:
                 logger.warning(f"File {full_file_path} not found, creating new")
@@ -816,7 +769,7 @@ class Notebook(QtWidgets.QMainWindow):
                         ascii_file.write(text_in)
                     if self.repo:
                         self.repo.add_file(file_name)
-                except IOError as e:
+                except OSError as e:
                     logger.error(f"Problem writing new file {full_file_path}: {e}")
                     QtWidgets.QMessageBox.critical(
                         self, "Error", f"Could not create the file:\n{e}"
@@ -824,9 +777,7 @@ class Notebook(QtWidgets.QMainWindow):
                     return
             except Exception as e:
                 logger.error(f"Error reading file {full_file_path}: {e}")
-                QtWidgets.QMessageBox.critical(
-                    self, "Error", f"Could not read the file:\n{e}"
-                )
+                QtWidgets.QMessageBox.critical(self, "Error", f"Could not read the file:\n{e}")
                 return
 
             try:
@@ -838,8 +789,7 @@ class Notebook(QtWidgets.QMainWindow):
                 self.web_page.setHtml(error_html, base_url)
 
     def on_file_edited(self, file_name: str) -> None:
-        """
-        Handle file edit event.
+        """Handle file edit event.
 
         Args:
             file_name: Relative path to edited file
@@ -849,8 +799,7 @@ class Notebook(QtWidgets.QMainWindow):
             self.repo.update_file(file_name)
 
     def on_upload_file(self, file_name: str) -> None:
-        """
-        Handle file upload event.
+        """Handle file upload event.
 
         Args:
             file_name: Relative path to uploaded file
@@ -872,9 +821,7 @@ class Notebook(QtWidgets.QMainWindow):
 
         if not self.current_file_name:
             logger.warning("No file currently loaded to edit")
-            QtWidgets.QMessageBox.warning(
-                self, "Error", "No file loaded to edit"
-            )
+            QtWidgets.QMessageBox.warning(self, "Error", "No file loaded to edit")
             return
 
         file_name = self.current_file_name
@@ -886,23 +833,19 @@ class Notebook(QtWidgets.QMainWindow):
         else:
             logger.warning(f"Cannot edit file type: {file_extension}")
             QtWidgets.QMessageBox.information(
-                self,
-                "Note",
-                f"Files of type '{file_extension}' cannot be edited"
+                self, "Note", f"Files of type '{file_extension}' cannot be edited"
             )
 
     def edit_page_window_geometry(self, geometry: tuple) -> None:
-        """
-        Save editor window geometry.
+        """Save editor window geometry.
 
         Args:
             geometry: Tuple of (x, y, width, height)
         """
         self.data.update({"edit_window_geometry": geometry})
 
-    def project_data_update(self, project_data: Dict) -> None:
-        """
-        Update project data.
+    def project_data_update(self, project_data: dict) -> None:
+        """Update project data.
 
         Args:
             project_data: Updated project data
@@ -912,8 +855,7 @@ class Notebook(QtWidgets.QMainWindow):
         self.data.get("projects", {}).update({project_name: project_data})
 
     def on_internal_url(self, url: QtCore.QUrl) -> None:
-        """
-        Handle internal file URL click.
+        """Handle internal file URL click.
 
         Args:
             url: Internal URL to open
@@ -922,9 +864,7 @@ class Notebook(QtWidgets.QMainWindow):
 
         try:
             project_name = self.project_drop_down.currentText()
-            project_path_str = self.data.get("projects", {}).get(
-                project_name, {}
-            ).get("path", "")
+            project_path_str = self.data.get("projects", {}).get(project_name, {}).get("path", "")
 
             if not project_path_str:
                 logger.error("No project path configured")
@@ -939,18 +879,14 @@ class Notebook(QtWidgets.QMainWindow):
             except ValueError:
                 logger.error(f"Security: Path {url_path} outside project {project_path}")
                 QtWidgets.QMessageBox.warning(
-                    self,
-                    "Security error",
-                    "The file is outside the project directory"
+                    self, "Security error", "The file is outside the project directory"
                 )
                 return
 
             if not url_path.exists() and self.current_file_name:
                 # Accept links that are written relative to the project root
                 document_dir = (project_path / self.current_file_name).parent
-                from_root = (
-                    project_path / os.path.relpath(url_path, document_dir)
-                ).resolve()
+                from_root = (project_path / os.path.relpath(url_path, document_dir)).resolve()
                 if from_root.is_relative_to(project_path) and from_root.is_file():
                     url_path = from_root
                     relative_path = from_root.relative_to(project_path)
@@ -962,38 +898,36 @@ class Notebook(QtWidgets.QMainWindow):
             if not url_path.is_file():
                 logger.warning(f"File does not exist: {url_path}")
                 file_name = str(relative_path)
-                
+
                 # Ask user if they want to create the file with template selection
                 dialog = NewFileDialog(file_name, self)
-                
+
                 if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
                     template_name = dialog.get_selected_template()
-                    
+
                     # Create the new file
                     try:
                         # Create directory if needed
                         url_path.parent.mkdir(parents=True, exist_ok=True)
-                        
+
                         # Get template content
                         initial_content = self._get_template_content(template_name, url_path.stem)
-                        
+
                         # Write file
                         url_path.write_text(initial_content, encoding="utf-8")
                         logger.info(f"Created new file from template '{template_name}': {url_path}")
-                        
+
                         # Add to git
                         if self.repo:
                             self.repo.add_file(file_name)
-                        
+
                         # Load the newly created page
                         self.load_page(file_name)
-                        
+
                     except Exception as e:
                         logger.error(f"Failed to create file: {e}")
                         QtWidgets.QMessageBox.critical(
-                            self, 
-                            "Error", 
-                            f"Could not create the file:\n{e}"
+                            self, "Error", f"Could not create the file:\n{e}"
                         )
                 else:
                     logger.info("User cancelled file creation")
@@ -1005,37 +939,32 @@ class Notebook(QtWidgets.QMainWindow):
 
         except Exception as e:
             logger.error(f"Error in on_internal_url: {e}")
-            QtWidgets.QMessageBox.critical(
-                self, "Error", f"Could not open the file:\n{e}"
-            )
+            QtWidgets.QMessageBox.critical(self, "Error", f"Could not open the file:\n{e}")
 
     def on_back_btn(self) -> None:
         """Navigate back in browser history."""
         logger.info("Back button clicked")
-        self.web_page.triggerAction(
-            QtWebEngineCore.QWebEnginePage.WebAction.Back
-        )
+        self.web_page.triggerAction(QtWebEngineCore.QWebEnginePage.WebAction.Back)
 
     def on_url_changed(self, url: QtCore.QUrl) -> None:
-        """
-        Handle URL change events to keep track of current file.
-        
+        """Handle URL change events to keep track of current file.
+
         Args:
             url: New URL
         """
         if not url.isLocalFile():
             return
-        
+
         project_name = self.project_drop_down.currentText()
         project_path = self.data.get("projects", {}).get(project_name, {}).get("path", "")
-        
+
         if not project_path:
             return
-        
+
         try:
             url_path = pathlib.Path(url.toLocalFile()).resolve()
             project_path_resolved = pathlib.Path(project_path).resolve()
-            
+
             if not url_path.is_relative_to(project_path_resolved):
                 return
 
@@ -1043,7 +972,7 @@ class Notebook(QtWidgets.QMainWindow):
             self._update_breadcrumb(file_name)
 
             # Only update if it's an editable file
-            if file_name.endswith(('.adoc', '.asciidoc')):
+            if file_name.endswith((".adoc", ".asciidoc")):
                 self.current_file_name = file_name
                 logger.debug(f"Current file updated to: {file_name}")
 
@@ -1051,8 +980,7 @@ class Notebook(QtWidgets.QMainWindow):
             logger.error(f"Could not update current file from URL: {e}")
 
     def _update_breadcrumb(self, file_name: str) -> None:
-        """
-        Show the position of a file as "project › folder › file".
+        """Show the position of a file as "project › folder › file".
 
         The project and all folders are clickable.
 
@@ -1078,8 +1006,7 @@ class Notebook(QtWidgets.QMainWindow):
         self.show_folder(target)
 
     def show_folder(self, folder: str) -> None:
-        """
-        Show the index page of a folder, or an overview if there is none.
+        """Show the index page of a folder, or an overview if there is none.
 
         Args:
             folder: Path relative to the project with '/', "." for the project
@@ -1101,21 +1028,19 @@ class Notebook(QtWidgets.QMainWindow):
         self.web_page.setHtml(html_text, base_url)
 
     def _get_template_content(self, template_name: str, title: str) -> str:
-        """
-        Get content for a template.
-        
+        """Get content for a template.
+
         Args:
             template_name: Name of the template
             title: Title for the document (filename without extension)
-            
+
         Returns:
             Template content as string
         """
         today = datetime.date.today().strftime("%Y-%m-%d")
-        
+
         templates = {
             "empty": f"== {title}\n\n",
-            
             "meeting": f"""= Meeting: {title}
 :date: {today}
 :attendees: 
@@ -1141,7 +1066,6 @@ class Notebook(QtWidgets.QMainWindow):
 == Notes
 
 """,
-            
             "project": f"""= Project: {title}
 :date: {today}
 :status: Planning
@@ -1195,7 +1119,6 @@ Short description of the project.
 * 
 
 """,
-            
             "person": f"""= Person: {title}
 
 == Contact
@@ -1217,7 +1140,6 @@ Short description of the project.
 * 
 
 """,
-            
             "howto": f"""= How-to: {title}
 :date: {today}
 
@@ -1255,9 +1177,9 @@ Solution:
 
 * 
 
-"""
+""",
         }
-        
+
         return templates.get(template_name, templates["empty"])
 
     def on_export_pdf(self) -> None:
@@ -1294,15 +1216,12 @@ Solution:
                 logger.info(f"Page exported to {pdf_file_path_str}")
             except Exception as e:
                 logger.error(f"PDF export failed: {e}")
-                QtWidgets.QMessageBox.critical(
-                    self, "Error", f"PDF export failed:\n{e}"
-                )
+                QtWidgets.QMessageBox.critical(self, "Error", f"PDF export failed:\n{e}")
         else:
             logger.warning("PDF export cancelled")
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
-        """
-        Handle application close event.
+        """Handle application close event.
 
         Args:
             event: Close event
@@ -1347,11 +1266,10 @@ Solution:
 
 class NewFileDialog(QtWidgets.QDialog):
     """Dialog for creating a new file with template selection."""
-    
+
     def __init__(self, file_name: str, parent=None):
-        """
-        Initialize new file dialog.
-        
+        """Initialize new file dialog.
+
         Args:
             file_name: Suggested filename
             parent: Parent widget
@@ -1359,68 +1277,67 @@ class NewFileDialog(QtWidgets.QDialog):
         super().__init__(parent)
         self.setWindowTitle("Create new file")
         self.setMinimumWidth(500)
-        
+
         layout = QtWidgets.QVBoxLayout(self)
-        
+
         # File info
         info_label = QtWidgets.QLabel(f"File: <b>{file_name}</b>")
         layout.addWidget(info_label)
-        
+
         layout.addWidget(QtWidgets.QLabel(""))  # Spacer
-        
+
         # Template selection
         template_label = QtWidgets.QLabel("Choose a template:")
         layout.addWidget(template_label)
-        
+
         self.template_group = QtWidgets.QButtonGroup()
-        
+
         templates = [
             ("empty", "Empty (title only)", "Empty page with a title"),
             ("meeting", "Meeting notes", "Agenda, discussion, decisions, next steps"),
             ("project", "Project", "Overview, goals, schedule, resources"),
             ("person", "Person", "Contact details, notes, meetings, projects"),
-            ("howto", "How-to / tutorial", "Step-by-step guide with code examples")
+            ("howto", "How-to / tutorial", "Step-by-step guide with code examples"),
         ]
-        
+
         for i, (template_id, name, description) in enumerate(templates):
             radio = QtWidgets.QRadioButton(name)
             radio.setProperty("template_id", template_id)
-            
+
             # Add description as tooltip
             radio.setToolTip(description)
-            
+
             self.template_group.addButton(radio, i)
             layout.addWidget(radio)
-            
+
             # Add description label
             desc_label = QtWidgets.QLabel(f"    → {description}")
             desc_label.setEnabled(False)  # dimmed in light and dark themes
             layout.addWidget(desc_label)
-        
+
         # Set first option as default
         self.template_group.button(0).setChecked(True)
-        
+
         layout.addStretch()
-        
+
         # Buttons
         button_layout = QtWidgets.QHBoxLayout()
         button_layout.addStretch()
-        
+
         cancel_btn = QtWidgets.QPushButton("Cancel")
         cancel_btn.clicked.connect(self.reject)
         button_layout.addWidget(cancel_btn)
-        
+
         create_btn = QtWidgets.QPushButton("Create")
         create_btn.clicked.connect(self.accept)
         create_btn.setDefault(True)
         button_layout.addWidget(create_btn)
-        
+
         layout.addLayout(button_layout)
-    
+
     def get_selected_template(self) -> str:
-        """
-        Get the selected template ID.
-        
+        """Get the selected template ID.
+
         Returns:
             Template ID string
         """
@@ -1446,8 +1363,7 @@ class NotebookApp:
 def run() -> None:
     """Start the application."""
     logging.basicConfig(
-        level=logging.DEBUG,
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+        level=logging.DEBUG, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
     )
     logger.info("Starting Notebook application")
     NotebookApp().run()

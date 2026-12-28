@@ -1,22 +1,18 @@
 # Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
-"""
-Document browser dialog for selecting internal documents to link.
-"""
-from typing import List, Optional
+"""Document browser dialog for selecting internal documents to link."""
+
 from PySide6 import QtWidgets
 
 
 class DocBrowserDialog(QtWidgets.QDialog):
-    """
-    Dialog that displays a searchable list of files
+    """Dialog that displays a searchable list of files
     and returns the user's selection.
     """
 
-    def __init__(self, file_list: List[str], parent=None):
-        """
-        Initialize document browser dialog.
+    def __init__(self, file_list: list[str], parent=None):
+        """Initialize document browser dialog.
 
         Args:
             file_list: List of file paths to display
@@ -27,7 +23,7 @@ class DocBrowserDialog(QtWidgets.QDialog):
         self.setMinimumSize(400, 300)
 
         self.all_files = sorted(file_list)
-        self.selected_file: Optional[str] = None
+        self.selected_file: str | None = None
 
         # UI Elements
         self.search_bar = QtWidgets.QLineEdit()
@@ -60,8 +56,7 @@ class DocBrowserDialog(QtWidgets.QDialog):
         self.search_bar.setFocus()
 
     def filter_list(self, text: str) -> None:
-        """
-        Filter the file list based on search input.
+        """Filter the file list based on search input.
 
         Args:
             text: Search text
@@ -73,10 +68,7 @@ class DocBrowserDialog(QtWidgets.QDialog):
             self.list_widget.addItems(self.all_files)
             return
 
-        filtered_files = [
-            f for f in self.all_files
-            if search_text in f.lower()
-        ]
+        filtered_files = [f for f in self.all_files if search_text in f.lower()]
         self.list_widget.addItems(filtered_files)
 
     def on_accept(self) -> None:
@@ -92,12 +84,8 @@ class DocBrowserDialog(QtWidgets.QDialog):
             self.accept()
 
     @staticmethod
-    def get_selected_file(
-            file_list: List[str],
-            parent=None
-    ) -> Optional[str]:
-        """
-        Open the dialog modally and return the selected file.
+    def get_selected_file(file_list: list[str], parent=None) -> str | None:
+        """Open the dialog modally and return the selected file.
 
         Args:
             file_list: List of files to display

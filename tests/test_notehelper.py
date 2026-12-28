@@ -5,11 +5,9 @@ import json
 import re
 
 import pytest
-
-from vaultnotebook import graphview
-from vaultnotebook import main
-from vaultnotebook import notehelper
 from conftest import make_vault
+
+from vaultnotebook import graphview, main, notehelper
 
 
 @pytest.mark.parametrize("template", ["empty", "meeting", "project", "person", "howto"])
@@ -47,7 +45,9 @@ def test_graph_data(tmp_path):
     make_vault(tmp_path / "v", FILES)
     _, links = graphview._analyze_wiki_links(list(FILES), str(tmp_path / "v"))
     assert {(l["source"], l["target"]) for l in links} == {
-        ("index.asciidoc", "sub/a.adoc"), ("sub/a.adoc", "sub/b.adoc"), ("sub/a.adoc", "sub/c.adoc")
+        ("index.asciidoc", "sub/a.adoc"),
+        ("sub/a.adoc", "sub/b.adoc"),
+        ("sub/a.adoc", "sub/c.adoc"),
     }
 
 

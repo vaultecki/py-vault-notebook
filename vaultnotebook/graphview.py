@@ -1,15 +1,13 @@
 # Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
-"""
-Graph visualization for wiki structure using HTML/JavaScript.
-"""
-import logging
+"""Graph visualization for wiki structure using HTML/JavaScript."""
+
 import json
+import logging
 import os
 import pathlib
 import re
-from typing import List, Dict, Set, Tuple
 
 from vaultnotebook import notehelper
 
@@ -25,24 +23,23 @@ def _to_script_json(value) -> str:
     return json.dumps(value).replace("<", "\\u003c")
 
 
-def generate_graph_html(files: List[str], project_path: str) -> str:
-    """
-    Generate HTML with D3.js force-directed graph visualization.
-    
+def generate_graph_html(files: list[str], project_path: str) -> str:
+    """Generate HTML with D3.js force-directed graph visualization.
+
     Args:
         files: List of file paths in the project
         project_path: Base path of the project
-        
+
     Returns:
         Complete HTML page with graph visualization
     """
     # Analyze wiki structure to get nodes and links
     nodes, links = _analyze_wiki_links(files, project_path)
-    
+
     # Convert to JSON
     nodes_json = _to_script_json(nodes)
     links_json = _to_script_json(links)
-    
+
     d3_source = D3_FILE.read_text(encoding="utf-8")
 
     html = f"""<!DOCTYPE html>
@@ -316,99 +313,97 @@ def generate_graph_html(files: List[str], project_path: str) -> str:
     </script>
 </body>
 </html>"""
-    
+
     return html
 
 
-def _analyze_wiki_links(files: List[str], project_path: str) -> Tuple[List[Dict], List[Dict]]:
-    """
-    Analyze wiki to extract nodes and links for graph.
-    
+def _analyze_wiki_links(files: list[str], project_path: str) -> tuple[list[dict], list[dict]]:
+    """Analyze wiki to extract nodes and links for graph.
+
     Args:
         files: List of file paths
         project_path: Base project path
-        
+
     Returns:
         Tuple of (nodes, links) as lists of dicts
     """
     # Only process adoc files
-    adoc_files = [f for f in files if f.endswith(('.adoc', '.asciidoc'))]
-    known_files = {f.replace(os.path.sep, '/') for f in files}
-    
+    adoc_files = [f for f in files if f.endswith((".adoc", ".asciidoc"))]
+    known_files = {f.replace(os.path.sep, "/") for f in files}
+
     # Track all links
-    file_links: Dict[str, Set[str]] = {}  # file -> set of linked files
-    all_targets: Set[str] = set()
-    
+    file_links: dict[str, set[str]] = {}  # file -> set of linked files
+    all_targets: set[str] = set()
+
     for file in adoc_files:
         file_path = os.path.join(project_path, file)
         file_links[file] = set()
-        
+
         try:
-            with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
+            with open(file_path, encoding="utf-8", errors="ignore") as f:
                 content = f.read()
-            
+
             # Find all links
-            links = re.findall(r'link:([^\[]+)\[', content)
-            
+            links = re.findall(r"link:([^\[]+)\[", content)
+
             for link in links:
                 target = notehelper.resolve_link(file, link, known_files)
                 if target is None:
                     continue
 
                 # Only include adoc files
-                if target.endswith(('.adoc', '.asciidoc')):
+                if target.endswith((".adoc", ".asciidoc")):
                     file_links[file].add(target)
                     all_targets.add(target)
-        
+
         except Exception as e:
             logger.error(f"Error analyzing {file}: {e}")
-    
+
     # Build nodes
     nodes = []
-    incoming_links: Dict[str, int] = {}  # Count incoming links
-    
+    incoming_links: dict[str, int] = {}  # Count incoming links
+
     for file in adoc_files:
-        normalized = file.replace(os.path.sep, '/')
+        normalized = file.replace(os.path.sep, "/")
         incoming_links[normalized] = 0
-    
+
     # Count incoming links
     for source, targets in file_links.items():
         for target in targets:
             if target in incoming_links:
                 incoming_links[target] += 1
-    
+
     # Create nodes
     for file in adoc_files:
-        normalized = file.replace(os.path.sep, '/')
-        label = os.path.basename(file).replace('.adoc', '').replace('.asciidoc', '')
-        
+        normalized = file.replace(os.path.sep, "/")
+        label = os.path.basename(file).replace(".adoc", "").replace(".asciidoc", "")
+
         # Determine node type
-        if file.endswith(('index.adoc', 'index.asciidoc')):
-            node_type = 'index'
+        if file.endswith(("index.adoc", "index.asciidoc")):
+            node_type = "index"
         elif incoming_links.get(normalized, 0) == 0:
-            node_type = 'orphan'
+            node_type = "orphan"
         else:
-            node_type = 'document'
-        
-        nodes.append({
-            'id': normalized,
-            'label': label,
-            'type': node_type,
-            'inLinks': incoming_links.get(normalized, 0),
-            'outLinks': len(file_links.get(file, set()))
-        })
-    
+            node_type = "document"
+
+        nodes.append(
+            {
+                "id": normalized,
+                "label": label,
+                "type": node_type,
+                "inLinks": incoming_links.get(normalized, 0),
+                "outLinks": len(file_links.get(file, set())),
+            }
+        )
+
     # Build links
-    node_ids = {n['id'] for n in nodes}
+    node_ids = {n["id"] for n in nodes}
     links = []
     for source, targets in file_links.items():
-        source_normalized = source.replace(os.path.sep, '/')
+        source_normalized = source.replace(os.path.sep, "/")
         for target in targets:
             # Only create link if both nodes exist
             if target in node_ids:
-                links.append({
-                    'source': source_normalized,
-                    'target': target
-                })
-    
+                links.append({"source": source_normalized, "target": target})
+
     return nodes, links

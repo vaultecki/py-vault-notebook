@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Shared fixtures: every test runs offscreen with its own HOME and vault."""
+
 import json
 import os
 
@@ -10,7 +11,10 @@ os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
 
 import git
 import pytest
-from PySide6 import QtCore, QtWebEngineWidgets, QtWidgets  # WebEngine must be imported before QApplication exists
+from PySide6 import (
+    QtCore,
+    QtWidgets,
+)  # WebEngine must be imported before QApplication exists
 
 
 @pytest.fixture(scope="session")
@@ -63,10 +67,14 @@ def make_vault(path, files):
 def write_config(home, projects, last_project):
     config = home / ".config" / "ThaNote"
     config.mkdir(parents=True)
-    (config / "config.json").write_text(json.dumps({
-        "projects": {
-            name: {"path": str(path), "last_ascii_file": "index.asciidoc"}
-            for name, path in projects.items()
-        },
-        "last_project": last_project,
-    }))
+    (config / "config.json").write_text(
+        json.dumps(
+            {
+                "projects": {
+                    name: {"path": str(path), "last_ascii_file": "index.asciidoc"}
+                    for name, path in projects.items()
+                },
+                "last_project": last_project,
+            }
+        )
+    )

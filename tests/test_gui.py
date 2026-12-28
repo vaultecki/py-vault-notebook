@@ -4,10 +4,10 @@
 import json
 
 import pytest
+from conftest import make_vault, wait_until, write_config
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from vaultnotebook import main
-from conftest import make_vault, wait_until, write_config
 
 QMessageBox = QtWidgets.QMessageBox
 FILES = {
@@ -104,8 +104,11 @@ def test_commit_browser_can_be_reopened(window, app):
 
 def test_history_signal_opens_dialog(window, monkeypatch):
     opened = []
-    monkeypatch.setattr(main.historyviewer.HistoryViewerDialog, "exec",
-                        lambda self: opened.append((self.file_path, len(self.commits))))
+    monkeypatch.setattr(
+        main.historyviewer.HistoryViewerDialog,
+        "exec",
+        lambda self: opened.append((self.file_path, len(self.commits))),
+    )
     window.on_click_edit_page()
     window.edit_page_window.on_show_history()
     assert opened == [("index.asciidoc", 1)]
@@ -113,8 +116,11 @@ def test_history_signal_opens_dialog(window, monkeypatch):
 
 def test_git_config_dialog_loads(window, monkeypatch):
     names = []
-    monkeypatch.setattr(main.gitconfig.GitConfigDialog, "exec",
-                        lambda self: names.append(self.user_name_edit.text()))
+    monkeypatch.setattr(
+        main.gitconfig.GitConfigDialog,
+        "exec",
+        lambda self: names.append(self.user_name_edit.text()),
+    )
     monkeypatch.setattr(QMessageBox, "critical", lambda *a: pytest.fail(a[-1]))
     window.on_show_git_config()
     assert names == ["Test"]
@@ -128,8 +134,9 @@ def test_switch_project(window):
 
 def test_create_project_switches_to_it(window, tmp_path, monkeypatch, isolated_home):
     (tmp_path / "fresh").mkdir()
-    monkeypatch.setattr(QtWidgets.QFileDialog, "getExistingDirectory",
-                        lambda *a, **k: str(tmp_path / "fresh"))
+    monkeypatch.setattr(
+        QtWidgets.QFileDialog, "getExistingDirectory", lambda *a, **k: str(tmp_path / "fresh")
+    )
     window.create_new_project()
     assert window.project_drop_down.currentText() == "fresh"
     assert window.repo.project_path == str(tmp_path / "fresh")
@@ -142,8 +149,9 @@ def test_create_project_switches_to_it(window, tmp_path, monkeypatch, isolated_h
 def test_first_start_creates_project(app, tmp_path, monkeypatch):
     (tmp_path / "fresh").mkdir()
     monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
-    monkeypatch.setattr(QtWidgets.QFileDialog, "getExistingDirectory",
-                        lambda *a, **k: str(tmp_path / "fresh"))
+    monkeypatch.setattr(
+        QtWidgets.QFileDialog, "getExistingDirectory", lambda *a, **k: str(tmp_path / "fresh")
+    )
     notebook = main.Notebook()
     assert wait_until(lambda: heading(notebook) == "New project fresh")
     notebook.close()
@@ -188,8 +196,11 @@ def test_dropped_image_link_is_relative_to_document(window, tmp_path, monkeypatc
     window.on_click_edit_page()
     source = tmp_path / "pic.png"
     source.write_bytes(b"x")
-    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName",
-                        lambda *a: (str(tmp_path / "vault/img/pic.png"), ""))
+    monkeypatch.setattr(
+        QtWidgets.QFileDialog,
+        "getSaveFileName",
+        lambda *a: (str(tmp_path / "vault/img/pic.png"), ""),
+    )
     window.edit_page_window._handle_image_drop(str(source))
     assert "image:../img/pic.png[]" in window.edit_page_window.text_field.toPlainText()
     assert "img/pic.png" in window.repo.list_all_files()
@@ -201,8 +212,12 @@ def test_text_can_still_be_dropped(window):
     mime = QtCore.QMimeData()
     mime.setText("dropped")
     event = QtGui.QDropEvent(
-        QtCore.QPointF(5, 5), QtCore.Qt.DropAction.CopyAction, mime,
-        QtCore.Qt.MouseButton.LeftButton, QtCore.Qt.KeyboardModifier.NoModifier)
+        QtCore.QPointF(5, 5),
+        QtCore.Qt.DropAction.CopyAction,
+        mime,
+        QtCore.Qt.MouseButton.LeftButton,
+        QtCore.Qt.KeyboardModifier.NoModifier,
+    )
     field.dropEvent(event)
     assert "dropped" in field.toPlainText()
 

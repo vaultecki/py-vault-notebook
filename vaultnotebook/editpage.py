@@ -12,7 +12,7 @@ from typing import Any
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from vaultnotebook import converter, docbrowser, safewrite
+from vaultnotebook import background, converter, docbrowser, safewrite
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +76,10 @@ class EditPage(QtWidgets.QWidget):
         self.changed = False
         # Text of the file when it was loaded or saved, None if it could not be read
         self._text_on_disk: str | None = None
+        # Check of the text that is being saved, the text and its file
+        self._check: background.Task | None = None
+        self._checked_text = ""
+        self._checked_path = pathlib.Path()
 
         # UI
         main_layout = QtWidgets.QVBoxLayout()
@@ -157,6 +161,7 @@ class EditPage(QtWidgets.QWidget):
 
     def on_discard_changes(self) -> None:
         """Discard unsaved changes and reload original content."""
+        self.finish_saving()
         if not self.changed:
             return
 
@@ -304,7 +309,11 @@ class EditPage(QtWidgets.QWidget):
         self.changed = True
 
     def on_save_changes(self) -> None:
-        """Save changes to file and validate AsciiDoc syntax."""
+        """Check the AsciiDoc syntax in the background, then save.
+
+        finish_saving() does the second part. Call it to wait until the text is saved.
+        """
+        self.finish_saving()
         if not self.changed:
             return
 
@@ -317,10 +326,27 @@ class EditPage(QtWidgets.QWidget):
         logger.debug(f"Saving changes to {text_file_path}")
 
         text = self.text_field.toPlainText()
+        self._checked_text = text
+        self._checked_path = text_file_path
+        self._check = background.Task(lambda: converter.text_2_html(text))
+        self._check.start(self._on_checked)
 
-        # Validate AsciiDoc syntax
+    def _on_checked(self) -> None:
+        """Save, unless a newer text is being checked."""
+        if self._check and self._check.done():
+            self.finish_saving()
+
+    def finish_saving(self) -> None:
+        """Save the text that is being checked. Waits for the check."""
+        check = self._check
+        if not check:
+            return
+        self._check = None
+        text = self._checked_text
+        text_file_path = self._checked_path
+
         try:
-            converter.text_2_html(text)
+            check.result()
             logger.debug("AsciiDoc syntax validation successful")
         except Exception as e:
             logger.error(f"AsciiDoc syntax error: {e}")
@@ -340,7 +366,8 @@ class EditPage(QtWidgets.QWidget):
             QtWidgets.QMessageBox.critical(self, "Error", f"Could not save:\n\n{e}")
             return
 
-        self.changed = False
+        # The user may have continued to write during the check
+        self.changed = self.text_field.toPlainText() != text
         self.ascii_file_changed.emit(self.file_name)
 
     def _confirm_overwrite(self, path: pathlib.Path, text: str) -> bool:
@@ -407,6 +434,7 @@ class EditPage(QtWidgets.QWidget):
         if not file_name:
             raise TypeError("Missing file name")
 
+        self.finish_saving()
         self.project_data = project_data
         self.project_name = project_name
         self.file_name = file_name
@@ -583,6 +611,7 @@ class EditPage(QtWidgets.QWidget):
         self.geometry_update.emit(geometry)
 
         # Check for unsaved changes
+        self.finish_saving()
         if self.changed:
             msg_box = QtWidgets.QMessageBox(self)
             msg_box.setText("Do you want to save your changes?")
@@ -602,6 +631,7 @@ class EditPage(QtWidgets.QWidget):
             if ret == QtWidgets.QMessageBox.StandardButton.Yes:
                 logger.info("Close window - saving changes")
                 self.on_save_changes()
+                self.finish_saving()
                 if self.changed:
                     # Saving failed, keep the text instead of losing it
                     event.ignore()

@@ -173,6 +173,7 @@ The tests need no display and use neither your settings nor your notes.
 | `editpage.py` | Editor |
 | `notegit.py` | Git access, sync in a background thread |
 | `converter.py`, `safeasciidoc.py` | AsciiDoc conversion without running anything from a page |
+| `background.py` | Slow work in another thread |
 | `search.py`, `textcache.py` | Search and its cache |
 | `links.py` | Finding and resolving links |
 | `wikipages.py` | Maintenance page, folder overview |

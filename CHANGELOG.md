@@ -1,6 +1,6 @@
 # Changelog - VaultNotebook
 
-## Unreleased
+## Version 0.4.2 - 2026-12-29
 
 ### Security
 - Scripts in SVG and HTML files of a project could still run, depending on the timing, and read

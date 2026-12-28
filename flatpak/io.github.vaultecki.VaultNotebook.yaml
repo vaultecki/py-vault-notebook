@@ -38,6 +38,7 @@ modules:
       - NO_GETTEXT=1
       - NO_PERL=1
       - NO_PYTHON=1
+      - NO_RUST=1
       - NO_TCLTK=1
       - USE_LIBPCRE2=1
     make-install-args:
@@ -45,6 +46,7 @@ modules:
       - NO_GETTEXT=1
       - NO_PERL=1
       - NO_PYTHON=1
+      - NO_RUST=1
       - NO_TCLTK=1
       - USE_LIBPCRE2=1
     post-install:

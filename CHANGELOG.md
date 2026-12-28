@@ -1,5 +1,12 @@
 # Changelog - VaultNotebook
 
+## Unreleased
+
+### Changed
+- The user interface and the page templates are in English
+- README rewritten, overview of third-party licenses added
+- Search no longer needs the package `jaro-winkler` (GPL-3.0) and finds page names despite typos
+
 ## Version 0.2.0 - 2026-12-28
 
 ### Changed

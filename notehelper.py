@@ -1,15 +1,15 @@
-# Copyright [2025] [ecki]
+# Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
 """
 Helper functions for AsciiDoc conversion and file searching.
 """
 import asciidoc
+import difflib
 import html
 import logging
 import io
 import re
-import jaro
 import os
 import time
 import urllib.parse
@@ -207,8 +207,9 @@ def _compute_filename_score(search: str, filename: str) -> float:
     if search in fname:
         score += 3.0 * FILE_MATCH_WEIGHT
 
-    # Similarity-based match
-    sim = jaro.jaro_winkler_metric(fname, search)
+    # Similarity-based match, finds the page despite typos
+    stem = os.path.splitext(os.path.basename(fname))[0]
+    sim = difflib.SequenceMatcher(None, stem, search).ratio()
     if sim > 0.85:
         score += sim * 2.0 * FILE_MATCH_WEIGHT
 
@@ -476,7 +477,7 @@ def generate_folder_page(folder: str, files: List[str]) -> str:
             documents.append(name)
 
     result = f"== {folder.rstrip('/').rsplit('/', 1)[-1]}\n\n"
-    for title, names in (("Ordner", subfolders), ("Dateien", documents)):
+    for title, names in (("Folders", subfolders), ("Files", documents)):
         if not names:
             continue
         result += f"=== {title}\n\n"
@@ -487,7 +488,7 @@ def generate_folder_page(folder: str, files: List[str]) -> str:
             result += f'<li><a href="./{href}">{html.escape(name)}</a></li>\n'
         result += "</ul>\n++++\n\n"
     if not subfolders and not documents:
-        result += "_Keine Dateien in diesem Ordner._\n"
+        result += "_No files in this folder._\n"
     return result
 
 
@@ -504,89 +505,89 @@ def generate_special_page(files: List[str], project_path: str) -> str:
     """
     analysis = analyze_wiki_structure(files, project_path)
     
-    result = "= Wiki Wartung\n\n"
-    result += "Diese Spezialseite hilft bei der Wartung des Wikis.\n\n"
+    result = "= Wiki maintenance\n\n"
+    result += "This page helps to maintain the wiki.\n\n"
     
     # Orphaned files section
-    result += "== Verwaiste Dateien\n\n"
-    result += f"Dateien ohne eingehende Links: *{len(analysis['orphaned'])}*\n\n"
+    result += "== Orphaned files\n\n"
+    result += f"Files without incoming links: *{len(analysis['orphaned'])}*\n\n"
     
     orphaned_by_type = analysis['orphaned_by_type']
     
     # Documents
     if orphaned_by_type['documents']:
-        result += "=== Dokumente\n\n"
-        result += f"Verwaiste Dokumente: *{len(orphaned_by_type['documents'])}*\n\n"
+        result += "=== Documents\n\n"
+        result += f"Orphaned documents: *{len(orphaned_by_type['documents'])}*\n\n"
         for page in orphaned_by_type['documents']:
             result += f"* link:{page}[{page}]\n"
         result += "\n"
     
     # Images
     if orphaned_by_type['images']:
-        result += "=== Bilder\n\n"
-        result += f"Verwaiste Bilder: *{len(orphaned_by_type['images'])}*\n\n"
+        result += "=== Images\n\n"
+        result += f"Orphaned images: *{len(orphaned_by_type['images'])}*\n\n"
         for img in orphaned_by_type['images']:
             result += f"* link:{img}[{img}]\n"
         result += "\n"
     
     # PDFs
     if orphaned_by_type['pdfs']:
-        result += "=== PDF-Dateien\n\n"
-        result += f"Verwaiste PDFs: *{len(orphaned_by_type['pdfs'])}*\n\n"
+        result += "=== PDF files\n\n"
+        result += f"Orphaned PDFs: *{len(orphaned_by_type['pdfs'])}*\n\n"
         for pdf in orphaned_by_type['pdfs']:
             result += f"* link:{pdf}[{pdf}]\n"
         result += "\n"
     
     # Other files
     if orphaned_by_type['other']:
-        result += "=== Andere Dateien\n\n"
-        result += f"Andere verwaiste Dateien: *{len(orphaned_by_type['other'])}*\n\n"
+        result += "=== Other files\n\n"
+        result += f"Other orphaned files: *{len(orphaned_by_type['other'])}*\n\n"
         for other in orphaned_by_type['other']:
             result += f"* link:{other}[{other}]\n"
         result += "\n"
     
     if not analysis['orphaned']:
-        result += "_Keine verwaisten Dateien gefunden._\n\n"
+        result += "_No orphaned files found._\n\n"
     
     # Wanted files section
-    result += "== Gewünschte Dateien\n\n"
-    result += f"Links zu nicht vorhandenen Dateien: *{len(analysis['wanted'])}*\n\n"
+    result += "== Wanted files\n\n"
+    result += f"Links to missing files: *{len(analysis['wanted'])}*\n\n"
     
     if analysis['wanted']:
-        result += "Diese Dateien werden verlinkt, existieren aber nicht:\n\n"
+        result += "These files are linked but do not exist:\n\n"
         for item in analysis['wanted']:
             result += f"=== {item['target']}\n\n"
-            result += "Verlinkt von:\n\n"
+            result += "Linked from:\n\n"
             for source in item['sources']:
                 result += f"* link:{source}[{source}]\n"
             result += "\n"
     else:
-        result += "_Alle verlinkten Dateien existieren._\n"
+        result += "_All linked files exist._\n"
     
     result += "\n"
     
     # Statistics
-    result += "== Statistik\n\n"
+    result += "== Statistics\n\n"
     
     all_file_count = len(files)
     adoc_files = [f for f in files if f.endswith(('.adoc', '.asciidoc'))]
     image_files = [f for f in files if f.endswith(('.png', '.jpg', '.jpeg', '.gif', '.bmp', '.svg'))]
     pdf_files = [f for f in files if f.endswith('.pdf')]
     
-    result += f"* Gesamtzahl Dateien: *{all_file_count}*\n"
-    result += f"* Dokumente (.adoc): *{len(adoc_files)}*\n"
-    result += f"* Bilder: *{len(image_files)}*\n"
-    result += f"* PDF-Dateien: *{len(pdf_files)}*\n"
-    result += f"* Andere Dateien: *{all_file_count - len(adoc_files) - len(image_files) - len(pdf_files)}*\n"
+    result += f"* Total files: *{all_file_count}*\n"
+    result += f"* Documents (.adoc): *{len(adoc_files)}*\n"
+    result += f"* Images: *{len(image_files)}*\n"
+    result += f"* PDF files: *{len(pdf_files)}*\n"
+    result += f"* Other files: *{all_file_count - len(adoc_files) - len(image_files) - len(pdf_files)}*\n"
     result += "\n"
-    result += f"* Verwaiste Dateien: *{len(analysis['orphaned'])}*\n"
-    result += f"  ** Dokumente: *{len(orphaned_by_type['documents'])}*\n"
-    result += f"  ** Bilder: *{len(orphaned_by_type['images'])}*\n"
+    result += f"* Orphaned files: *{len(analysis['orphaned'])}*\n"
+    result += f"  ** Documents: *{len(orphaned_by_type['documents'])}*\n"
+    result += f"  ** Images: *{len(orphaned_by_type['images'])}*\n"
     result += f"  ** PDFs: *{len(orphaned_by_type['pdfs'])}*\n"
-    result += f"  ** Andere: *{len(orphaned_by_type['other'])}*\n"
+    result += f"  ** Other: *{len(orphaned_by_type['other'])}*\n"
     result += "\n"
-    result += f"* Gewünschte Dateien: *{len(analysis['wanted'])}*\n"
-    result += f"* Dateien mit Links: *{all_file_count - len(analysis['orphaned'])}*\n"
+    result += f"* Wanted files: *{len(analysis['wanted'])}*\n"
+    result += f"* Files with incoming links: *{all_file_count - len(analysis['orphaned'])}*\n"
     
     return result
 

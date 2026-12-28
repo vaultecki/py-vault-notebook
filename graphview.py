@@ -1,4 +1,4 @@
-# Copyright [2025] [ecki]
+# Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
 """
@@ -163,24 +163,24 @@ def generate_graph_html(files: List[str], project_path: str) -> str:
 </head>
 <body>
     <div class="controls">
-        <h2>📊 Wiki Graph Visualisierung</h2>
-        <p>Interaktive Darstellung der Wiki-Struktur. Ziehen Sie Knoten um die Ansicht zu ändern.</p>
-        <p><strong>Knoten:</strong> {len(nodes)} Seiten | <strong>Verbindungen:</strong> {len(links)} Links</p>
+        <h2>📊 Wiki graph</h2>
+        <p>Interactive view of the wiki structure. Drag nodes to rearrange them, click a node to open the page.</p>
+        <p><strong>Nodes:</strong> {len(nodes)} pages | <strong>Connections:</strong> {len(links)} links</p>
     </div>
     
     <div id="graph-container">
         <div class="legend">
             <div class="legend-item">
                 <div class="legend-color" style="background: #e74c3c;"></div>
-                <span>Index-Seiten</span>
+                <span>Index pages</span>
             </div>
             <div class="legend-item">
                 <div class="legend-color" style="background: #3498db;"></div>
-                <span>Normale Seiten</span>
+                <span>Pages</span>
             </div>
             <div class="legend-item">
                 <div class="legend-color" style="background: #95a5a6;"></div>
-                <span>Verwaiste Seiten</span>
+                <span>Orphaned pages</span>
             </div>
         </div>
     </div>
@@ -306,8 +306,8 @@ def generate_graph_html(files: List[str], project_path: str) -> str:
             tooltip.style.top = (event.pageY - 28) + 'px';
             tooltip.style.whiteSpace = 'pre-line';
             tooltip.textContent = `${{d.label}}
-                Eingehende Links: ${{d.inLinks}}
-                Ausgehende Links: ${{d.outLinks}}`;
+                Incoming links: ${{d.inLinks}}
+                Outgoing links: ${{d.outLinks}}`;
         }}
         
         function hideTooltip() {{

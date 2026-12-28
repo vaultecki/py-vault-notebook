@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <!-- Copyright 2026 ecki, SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Source of social-preview.png, the preview image of the repository -->
+  <rect width="1280" height="640" fill="#dfeceb"/>
+  <g stroke="#b3cdcb" stroke-width="4" fill="none"><path d="M905 92L1040 60"/><path d="M1040 60L1150 128"/><path d="M1150 128L1225 40"/><path d="M905 92L1150 128"/><path d="M1010 560L1130 520"/><path d="M1130 520L1222 592"/><path d="M1130 520L1235 430"/><path d="M1010 560L880 590"/></g>
+  <circle cx="905" cy="92" r="13" fill="#8fbcbf"/><circle cx="1040" cy="60" r="9" fill="#8fbcbf"/><circle cx="1150" cy="128" r="16" fill="#f2a33a"/><circle cx="1225" cy="40" r="9" fill="#8fbcbf"/><circle cx="1010" cy="560" r="10" fill="#8fbcbf"/><circle cx="1130" cy="520" r="15" fill="#f2a33a"/><circle cx="1222" cy="592" r="10" fill="#8fbcbf"/><circle cx="1235" cy="430" r="9" fill="#8fbcbf"/><circle cx="880" cy="590" r="8" fill="#8fbcbf"/>
+  <g transform="translate(90 150) scale(1.33)">
+  
+  
+  <path d="M52 12h156a16 16 0 0 1 16 16v200a16 16 0 0 1-16 16H60a28 28 0 0 1-28-28V32a20 20 0 0 1 20-20z" fill="#14565e"/>
+  
+  <path d="M60 202h164v28H60a14 14 0 0 1 0-28z" fill="#f4efe3"/>
+  <path d="M64 216h160" stroke="#cfc6b1" stroke-width="4"/>
+  
+  <path d="M66 12h142a16 16 0 0 1 16 16v174H66z" fill="#23808a"/>
+  
+  <path d="M180 202h26v50l-13-12-13 12z" fill="#f2a33a"/>
+  
+  <g fill="none" stroke="#fff6e3" stroke-width="13" stroke-linecap="round">
+    <circle cx="145" cy="110" r="37"/>
+    <path d="M145 110V52M145 110l50.2 29M145 110l-50.2 29"/>
+  </g>
+  <g fill="#f2a33a">
+    <circle cx="145" cy="48" r="13"/>
+    <circle cx="198.7" cy="141" r="13"/>
+    <circle cx="91.3" cy="141" r="13"/>
+    <circle cx="145" cy="110" r="17"/>
+  </g>
+</g>
+  <g font-family="Noto Sans, sans-serif">
+    <text x="480" y="292" font-size="90" font-weight="700" fill="#14565e">VaultNotebook</text>
+    <text x="484" y="364" font-size="40" fill="#2f4a4d">Your own wiki on the desktop</text>
+    <text x="484" y="436" font-size="32" font-weight="600" fill="#23808a">AsciiDoc  ·  Search  ·  Page graph  ·  Git sync</text>
+  </g>
+</svg>

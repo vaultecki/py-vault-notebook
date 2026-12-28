@@ -100,6 +100,7 @@ class Notebook(QtWidgets.QMainWindow):
         self.config_filename: pathlib.Path | None = None
         self.data: dict[str, Any] = {}
         self._closed = False
+        self._commit_warning_shown = False
         self.current_file_name: str | None = None
         self.commit_browser: commitbrowser.CommitBrowserDialog | None = None
         self.repo: notegit.NoteGit | None = None
@@ -109,6 +110,10 @@ class Notebook(QtWidgets.QMainWindow):
         self.search_box = QtWidgets.QComboBox()
         self.breadcrumb = QtWidgets.QLabel()
         self.breadcrumb.linkActivated.connect(self.on_breadcrumb_clicked)
+        self.sync_button = QtWidgets.QToolButton()
+        self.sync_button.setAutoRaise(True)
+        self.sync_button.clicked.connect(self.on_sync_clicked)
+        self.statusBar().addPermanentWidget(self.sync_button)
         self.setWindowTitle("Notebook")
 
         # Read configuration
@@ -192,7 +197,9 @@ class Notebook(QtWidgets.QMainWindow):
         """
         self._close_repository()
         self.repo = notegit.NoteGit(project_path)
-        self.repo.sync_failed.connect(self.on_sync_failed)
+        self.repo.status_changed.connect(self.on_sync_status)
+        self.repo.notes_updated.connect(self.on_notes_updated)
+        self.on_sync_status(self.repo.status)
         return self.repo
 
     def _close_repository(self) -> None:
@@ -201,9 +208,43 @@ class Notebook(QtWidgets.QMainWindow):
             self.repo.cleanup()
             self.repo = None
 
-    def on_sync_failed(self, message: str) -> None:
-        """Show a failed push or pull to the user."""
-        self.statusBar().showMessage(f"Git: {message}", 15000)
+    def on_sync_status(self, status: notegit.SyncStatus) -> None:
+        """Show the state of the synchronisation in the status bar."""
+        warning = "⚠ " if status.state.is_problem else ""
+        self.sync_button.setText(f"{warning}{status.state.value}")
+        self.sync_button.setEnabled(status.state is not notegit.SyncState.RUNNING)
+        if status.state is notegit.SyncState.NO_REMOTE:
+            self.sync_button.setToolTip("No remote is set up. Click to add one.")
+        elif status.state.is_problem:
+            self.sync_button.setToolTip("Click for details")
+        else:
+            self.sync_button.setToolTip("Click to sync now")
+
+    def on_notes_updated(self) -> None:
+        """Tell the user that the shown page may be outdated."""
+        self.statusBar().showMessage("New changes were loaded from the server", 15000)
+
+    def on_sync_clicked(self) -> None:
+        """Sync now. Problems are explained first."""
+        if not self.repo:
+            return
+        status = self.repo.status
+        if status.state is notegit.SyncState.NO_REMOTE:
+            self.on_show_git_config()
+            return
+        if status.state.is_problem:
+            box = QtWidgets.QMessageBox(self)
+            box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
+            box.setWindowTitle("Sync")
+            box.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+            box.setText(status.state.value)
+            box.setInformativeText(status.detail)
+            sync_button = box.addButton("Sync now", QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+            box.addButton(QtWidgets.QMessageBox.StandardButton.Close)
+            box.exec()
+            if box.clickedButton() is not sync_button:
+                return
+        self.repo.sync()
 
     def _select_project(self, project_name: str) -> None:
         """Select a project in the drop down without triggering a reload."""
@@ -564,8 +605,11 @@ class Notebook(QtWidgets.QMainWindow):
             return
 
         try:
+            remotes = self.repo.get_remotes()
             dialog = gitconfig.GitConfigDialog(self.repo, self)
             dialog.exec()
+            if self.repo.get_remotes() != remotes:
+                self.repo.sync()
         except Exception as e:
             logger.error(f"Error opening Git config dialog: {e}")
             QtWidgets.QMessageBox.critical(
@@ -788,7 +832,7 @@ class Notebook(QtWidgets.QMainWindow):
                     full_file_path.parent.mkdir(parents=True, exist_ok=True)
                     full_file_path.write_text(text_in, encoding="utf-8")
                     if self.repo:
-                        self.repo.add_file(file_name)
+                        self._report_commit(self.repo.add_file(file_name))
                 except OSError as e:
                     logger.error(f"Problem writing new file {full_file_path}: {e}")
                     QtWidgets.QMessageBox.critical(
@@ -808,6 +852,22 @@ class Notebook(QtWidgets.QMainWindow):
                 error_html = f"<h1>Conversion Error</h1><pre>{html.escape(str(e))}</pre>"
                 self.web_page.setHtml(error_html, base_url)
 
+    def _report_commit(self, committed: bool) -> None:
+        """Warn when a saved change did not become a version.
+
+        Once is enough: until a commit works again, the status bar shows it.
+        """
+        if not committed and not self._commit_warning_shown and self.repo:
+            self._commit_warning_shown = True
+            QtWidgets.QMessageBox.warning(
+                self._dialog_parent(),
+                "No version saved",
+                "The file is saved, but no version of it could be stored in the history.\n\n"
+                f"{self.repo.status.detail}",
+            )
+        elif committed:
+            self._commit_warning_shown = False
+
     def on_file_edited(self, file_name: str) -> None:
         """Handle file edit event.
 
@@ -816,7 +876,7 @@ class Notebook(QtWidgets.QMainWindow):
         """
         logger.info(f"Git update {file_name}")
         if self.repo:
-            self.repo.update_file(file_name)
+            self._report_commit(self.repo.update_file(file_name))
 
     def on_upload_file(self, file_name: str) -> None:
         """Handle file upload event.
@@ -826,7 +886,7 @@ class Notebook(QtWidgets.QMainWindow):
         """
         logger.info(f"Adding uploaded file {file_name} to git")
         if self.repo:
-            self.repo.add_file(file_name)
+            self._report_commit(self.repo.add_file(file_name))
 
     def on_click_edit_page(self) -> None:
         """Open editor for current page."""
@@ -939,7 +999,7 @@ class Notebook(QtWidgets.QMainWindow):
 
                         # Add to git
                         if self.repo:
-                            self.repo.add_file(file_name)
+                            self._report_commit(self.repo.add_file(file_name))
 
                         # Load the newly created page
                         self.load_page(file_name)

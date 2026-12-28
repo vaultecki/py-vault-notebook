@@ -1,30 +1,117 @@
 # Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
-"""Git wrapper for notebook application with thread-safe operations."""
+"""Git access for the notebook.
 
+Two threads use the repository. Commits are made in the main thread, syncing runs
+in a worker thread. Two rules keep them apart:
+
+- Everything that changes the index, the current branch or the working tree holds
+  the lock of LocalChanges: commits, merging, rolling back a merge. So do changes of
+  the git settings.
+- Network commands (fetch, push) run without the lock. They only touch
+  remote-tracking branches, so saving never waits for a slow server.
+"""
+
+import dataclasses
+import enum
 import logging
+import os
 import pathlib
+import re
 import shutil
 import subprocess
 import tempfile
 import threading
+from collections.abc import Callable
 
 import git
 from PySide6 import QtCore
 
 logger = logging.getLogger(__name__)
 
-# How long closing a project waits for a running push or pull
+# How long closing a project waits for a running sync
 SHUTDOWN_GRACE_MS = 2000
 
 
+class SyncState(enum.Enum):
+    """State of the synchronisation, from harmless to serious."""
+
+    NO_REMOTE = "Not synced"
+    SYNCED = "Synced"
+    PENDING = "Sync pending"
+    RUNNING = "Syncing …"
+    OFFLINE = "Server not reachable"
+    FAILED = "Sync failed"
+    PUSH_FAILED = "Push failed"
+    AUTH_FAILED = "Login failed"
+    UNCOMMITTED = "Changes not committed"
+    CONFLICT = "Merge conflict"
+
+    @property
+    def is_problem(self) -> bool:
+        """Return True if the user should know about it."""
+        return self.severity >= SyncState.OFFLINE.severity
+
+    @property
+    def severity(self) -> int:
+        """Position in the list of states."""
+        return list(SyncState).index(self)
+
+
+@dataclasses.dataclass(frozen=True)
+class SyncStatus:
+    """State of the synchronisation with an explanation for the user."""
+
+    state: SyncState
+    detail: str = ""
+
+
 class SyncError(Exception):
-    """A git network command failed."""
+    """A git command failed. The message is the output of git."""
 
 
 class SyncAborted(Exception):  # noqa: N818 - not an error
     """The project is being closed, stop syncing."""
+
+
+AUTH_ERRORS = re.compile(
+    r"authentication failed|permission denied \(|could not read (username|password)"
+    r"|host key verification failed|terminal prompts disabled|invalid username"
+    r"|returned error: 40[13]|access denied",
+    re.IGNORECASE,
+)
+OFFLINE_ERRORS = re.compile(
+    r"could not resolve|name resolution|no route to host|network is (unreachable|down)"
+    r"|connection (timed out|refused|reset|closed)|operation timed out|failed to connect"
+    r"|couldn't connect|returned error: 5\d\d|does not appear to be a git repository",
+    re.IGNORECASE,
+)
+REJECTED_ERRORS = re.compile(r"non-fast-forward|fetch first|\[rejected\]", re.IGNORECASE)
+
+
+def classify_error(output: str, default: SyncState) -> SyncState:
+    """Find out from the (English) output of git why a network command failed."""
+    if AUTH_ERRORS.search(output):
+        return SyncState.AUTH_FAILED
+    if OFFLINE_ERRORS.search(output):
+        return SyncState.OFFLINE
+    return default
+
+
+def _git_command(*args: str | None) -> list[str]:
+    """Build a git command line, None is skipped."""
+    return [git.Git.GIT_PYTHON_GIT_EXECUTABLE or "git", *(a for a in args if a)]
+
+
+def _git_environment() -> dict[str, str]:
+    """Environment for git: English messages, and never ask in a hidden terminal."""
+    return {**os.environ, "LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_MERGE_AUTOEDIT": "no"}
+
+
+def _clean_output(output: bytes) -> str:
+    """Decode the output of git and remove passwords from URLs."""
+    return re.sub(r"://[^/@\s]+@", "://", output.decode("utf-8", "replace")).strip()
 
 
 def _merge_in_progress(repo: git.Repo) -> bool:
@@ -33,34 +120,112 @@ def _merge_in_progress(repo: git.Repo) -> bool:
     return any((git_dir / name).exists() for name in ("MERGE_HEAD", "rebase-merge", "rebase-apply"))
 
 
-def _refspec(repo: git.Repo, remote: git.Remote) -> str | None:
-    """Return the branch to name explicitly when syncing with a remote.
+def _tracks(repo: git.Repo, remote: git.Remote) -> bool:
+    """Return True if the current branch has its upstream on this remote."""
+    tracking = repo.active_branch.tracking_branch()
+    return tracking is not None and tracking.remote_name == remote.name
 
-    None means the current branch already tracks this remote, so git knows
-    what to do. Remotes without tracking information need the branch name.
-    """
-    if repo.head.is_detached:
-        return None
+
+def _remote_ref(repo: git.Repo, remote: git.Remote) -> str | None:
+    """Return the remote-tracking branch to compare with, None if it does not exist."""
     branch = repo.active_branch
     tracking = branch.tracking_branch()
     if tracking is not None and tracking.remote_name == remote.name:
+        ref = str(tracking.path)
+    else:
+        ref = f"refs/remotes/{remote.name}/{branch.name}"
+    try:
+        repo.git.rev_parse("--verify", "--quiet", ref)
+    except git.GitCommandError:
         return None
-    return branch.name
+    return ref
+
+
+def _count_commits(repo: git.Repo, commits: str) -> int:
+    """Count the commits in a range."""
+    return int(repo.git.rev_list("--count", commits))
+
+
+class LocalChanges:
+    """Commits files and guards everything that changes the local repository."""
+
+    def __init__(self) -> None:
+        self.lock = threading.RLock()
+        # Files whose commit failed, with the commit message. They are tried again
+        self._failed: dict[str, str] = {}
+        self._last_error = ""
+
+    def commit(self, repo: git.Repo, file_name: str, message: str) -> bool:
+        """Commit one file. Returns False if that is not possible right now."""
+        with self.lock:
+            self._failed[file_name] = message
+            if _merge_in_progress(repo):
+                logger.warning(f"Unfinished merge, {file_name} is not committed")
+                return False
+            try:
+                if (pathlib.Path(repo.working_dir) / file_name).exists():
+                    repo.index.add([file_name])
+                else:
+                    repo.index.remove([file_name])
+                repo.index.commit(message)
+            except Exception as e:
+                logger.error(f"Error committing {file_name}: {e}")
+                self._last_error = str(e)
+                return False
+            del self._failed[file_name]
+            return True
+
+    def commit_all(self, repo: git.Repo) -> None:
+        """Commit files that failed before and changes made outside of the app."""
+        with self.lock:
+            if _merge_in_progress(repo):
+                return
+            for file_name, message in list(self._failed.items()):
+                if (pathlib.Path(repo.working_dir) / file_name).exists():
+                    self.commit(repo, file_name, message)
+                else:
+                    del self._failed[file_name]
+            for diff in repo.index.diff(None):
+                if diff.a_path:
+                    self.commit(repo, diff.a_path, f"Update file {diff.a_path}")
+
+    def problem(self, repo: git.Repo) -> SyncStatus | None:
+        """Return why changes are not committed, None if everything is."""
+        with self.lock:
+            if _merge_in_progress(repo):
+                return SyncStatus(
+                    SyncState.CONFLICT,
+                    "A merge or rebase in this project is not finished. New changes are "
+                    "saved, but not committed. Please finish it with git.",
+                )
+            if self._failed or repo.is_dirty(submodules=False):
+                names = ", ".join(sorted(self._failed))
+                reason = f"\n{names}\n{self._last_error}" if self._failed else ""
+                return SyncStatus(
+                    SyncState.UNCOMMITTED,
+                    "Some changes are saved, but could not be committed. This is tried "
+                    f"again with the next sync.{reason}",
+                )
+        return None
 
 
 class GitWorker(QtCore.QObject):
-    """Worker that runs in a separate thread for slow Git network operations."""
+    """Syncs with the remotes in a separate thread.
 
-    # Signals for results
-    push_finished = QtCore.Signal()
-    push_failed = QtCore.Signal(str)
-    pull_finished = QtCore.Signal()
-    pull_failed = QtCore.Signal(str)
-    # A single remote could not be synchronised (user readable message)
-    remote_failed = QtCore.Signal(str)
+    Signals:
+        status_changed: The state of the synchronisation changed (SyncStatus)
+        notes_updated: Changes from a remote were merged
+    """
 
-    def __init__(self) -> None:
+    status_changed = QtCore.Signal(object)
+    notes_updated = QtCore.Signal()
+
+    def __init__(self, local: LocalChanges) -> None:
         super().__init__()
+        self.local = local
+        # Set while a push waits in the queue, further ones are not needed
+        self.push_queued = threading.Event()
+        self._results: dict[str, SyncStatus] = {}
         self._lock = threading.Lock()
         self._process: subprocess.Popen[bytes] | None = None
         self._aborted = False
@@ -76,15 +241,15 @@ class GitWorker(QtCore.QObject):
             SyncError: If git fails
             SyncAborted: If abort() was called
         """
-        command = [git.Git.GIT_PYTHON_GIT_EXECUTABLE or "git", *(a for a in args if a)]
         # A file instead of a pipe: ssh may outlive git and keep a pipe open
         with tempfile.TemporaryFile() as output:
             with self._lock:
                 if self._aborted:
                     raise SyncAborted()
                 self._process = subprocess.Popen(  # noqa: S603 - fixed command, no shell
-                    command,
+                    _git_command(*args),
                     cwd=repo.working_dir,
+                    env=_git_environment(),
                     stdin=subprocess.DEVNULL,
                     stdout=output,
                     stderr=subprocess.STDOUT,
@@ -95,10 +260,10 @@ class GitWorker(QtCore.QObject):
                 if self._aborted:
                     raise SyncAborted()
                 output.seek(0)
-                raise SyncError(output.read().decode("utf-8", "replace").strip())
+                raise SyncError(_clean_output(output.read()))
 
     def abort(self, force: bool = False) -> None:
-        """Stop the running git command. Called from the main thread.
+        """Stop the running network command. Called from the main thread.
 
         Args:
             force: Kill git instead of asking it to stop
@@ -112,110 +277,187 @@ class GitWorker(QtCore.QObject):
                     self._process.terminate()
 
     @QtCore.Slot(str)
-    def do_pull(self, project_path: str) -> None:
-        """Executes 'git pull' for all remotes.
+    def do_sync(self, project_path: str) -> None:
+        """Commit leftovers, then fetch, merge and push for all remotes.
 
         Args:
             project_path: Path to the git repository
         """
-        try:
-            repo = git.Repo(project_path)
-            if not repo.remotes:
-                logger.info("No remotes configured, skipping pull")
-                self.pull_finished.emit()
-                return
-
-            if _merge_in_progress(repo):
-                self.remote_failed.emit(
-                    "Unfinished merge in this project, please resolve it with git first"
-                )
-                self.pull_finished.emit()
-                return
-
-            for remote in repo.remotes:
-                try:
-                    logger.debug(f"Pulling from {remote.name} in background...")
-                    self._run_git(repo, "pull", remote.name, _refspec(repo, remote))
-                    if self._has_unpushed_commits(repo, remote):
-                        # Left over from a push that failed or was aborted
-                        self._run_git(repo, "push", remote.name)
-                except SyncError as e:
-                    # Error with one remote shouldn't abort the entire pull
-                    logger.warning(f"Git pull error for remote {remote.name}: {e}")
-                    self._abort_merge(repo)
-                    self.remote_failed.emit(f"Sync with '{remote.name}' failed")
-            self.pull_finished.emit()
-        except SyncAborted:
-            self._abort_merge(repo)
-            logger.info("Background pull aborted")
-        except Exception as e:
-            logger.error(f"Failed to run background pull: {e}")
-            self.pull_failed.emit(str(e))
-
-    @staticmethod
-    def _has_unpushed_commits(repo: git.Repo, remote: git.Remote) -> bool:
-        """Return True if the branch is ahead of its upstream on this remote."""
-        if repo.head.is_detached or _refspec(repo, remote) is not None:
-            return False
-        return any(repo.iter_commits("@{upstream}..HEAD", max_count=1))
-
-    @staticmethod
-    def _abort_merge(repo: git.Repo) -> None:
-        """Undo a conflicting pull.
-
-        Otherwise the conflict markers would stay in the notes and be committed
-        and pushed as regular changes.
-        """
-        if not _merge_in_progress(repo):
-            return
-        if (pathlib.Path(repo.git_dir) / "MERGE_HEAD").exists():
-            repo.git.merge("--abort")
-        else:
-            repo.git.rebase("--abort")
-        logger.warning("Pull caused conflicts and was rolled back")
+        self._for_all_remotes(project_path, self._sync_remote)
 
     @QtCore.Slot(str)
     def do_push(self, project_path: str) -> None:
-        """Executes 'git push' for all remotes.
+        """Push new commits to all remotes.
 
         Args:
             project_path: Path to the git repository
         """
+        self.push_queued.clear()
+        self._for_all_remotes(project_path, self._push_to_remote)
+
+    def _for_all_remotes(
+        self, project_path: str, action: Callable[[git.Repo, git.Remote], SyncStatus]
+    ) -> None:
+        """Run an action for each remote and report the result."""
         try:
             repo = git.Repo(project_path)
-            if not repo.remotes:
-                logger.info("No remotes configured, skipping push")
-                self.push_finished.emit()
-                return
-
-            for remote in repo.remotes:
-                try:
-                    logger.debug(f"Pushing to {remote.name} in background...")
-                    self._run_git(repo, "push", remote.name, _refspec(repo, remote))
-                except SyncError as e:
-                    logger.warning(f"Git push error for remote {remote.name}: {e}")
-                    self.remote_failed.emit(f"Push to '{remote.name}' failed")
-            self.push_finished.emit()
+            remotes = list(repo.remotes)
+            if remotes:
+                self.status_changed.emit(SyncStatus(SyncState.RUNNING))
+            self.local.commit_all(repo)
+            results = {}
+            for remote in remotes:
+                # An error with one remote does not stop the others
+                if repo.head.is_detached and not _merge_in_progress(repo):
+                    results[remote.name] = SyncStatus(
+                        SyncState.FAILED, "No branch is checked out in this project."
+                    )
+                else:
+                    results[remote.name] = action(repo, remote)
+            self._results = results
+            self.status_changed.emit(self._summary(repo))
         except SyncAborted:
-            logger.info("Background push aborted")
+            logger.info("Background sync aborted")
         except Exception as e:
-            logger.error(f"Failed to run background push: {e}")
-            self.push_failed.emit(str(e))
+            logger.exception("Background sync failed")
+            self.status_changed.emit(SyncStatus(SyncState.FAILED, str(e)))
+
+    def _summary(self, repo: git.Repo) -> SyncStatus:
+        """Combine the results of all remotes, the most serious one counts."""
+        states = [status.state for status in self._results.values()]
+        details = [f"{name}: {s.detail or s.state.value}" for name, s in self._results.items()]
+        problem = self.local.problem(repo)
+        if problem:
+            states.append(problem.state)
+            details.insert(0, problem.detail)
+        if not states:
+            return SyncStatus(SyncState.NO_REMOTE)
+        return SyncStatus(max(states, key=lambda s: s.severity), "\n\n".join(details))
+
+    def _sync_remote(self, repo: git.Repo, remote: git.Remote) -> SyncStatus:
+        """Fetch, merge and push for one remote."""
+        try:
+            # --prune: notice when the branch no longer exists on the server
+            self._run_git(repo, "fetch", "--prune", remote.name)
+        except SyncError as e:
+            logger.warning(f"Git fetch error for remote {remote.name}: {e}")
+            state = classify_error(str(e), SyncState.FAILED)
+            return SyncStatus(state, f"{self._waiting(repo, remote)}{e}")
+        problem = self._merge(repo, remote)
+        if problem:
+            return problem
+        self._results.pop(remote.name, None)
+        return self._push_to_remote(repo, remote)
+
+    def _merge(self, repo: git.Repo, remote: git.Remote) -> SyncStatus | None:
+        """Merge the fetched commits of a remote. Returns the problem, if any.
+
+        A conflicting merge is rolled back. Otherwise the conflict markers would stay
+        in the notes and be committed and pushed as regular changes.
+        """
+        with self.local.lock:
+            if _merge_in_progress(repo):
+                return SyncStatus(SyncState.CONFLICT, "Skipped, a merge is not finished.")
+            ref = _remote_ref(repo, remote)
+            if ref is None or (repo.head.is_valid() and _count_commits(repo, f"HEAD..{ref}") == 0):
+                return None
+            self.local.commit_all(repo)
+
+            # Pulling from the own repository is a merge or rebase, as configured
+            args = ["pull", None if self._has_pull_config(repo) else "--no-rebase", ".", ref]
+            result = subprocess.run(  # noqa: S603 - fixed command, no shell
+                _git_command(*args),
+                cwd=repo.working_dir,
+                env=_git_environment(),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                check=False,
+            )
+            if result.returncode == 0:
+                self.notes_updated.emit()
+                return None
+
+            output = _clean_output(result.stdout)
+            logger.warning(f"Merging changes of {remote.name} failed: {output}")
+            if not _merge_in_progress(repo):
+                return SyncStatus(SyncState.FAILED, output)
+            files = repo.git.diff("--name-only", "--diff-filter=U", "-z").split("\0")
+            if (pathlib.Path(repo.git_dir) / "MERGE_HEAD").exists():
+                repo.git.merge("--abort")
+            else:
+                repo.git.rebase("--abort")
+            logger.warning("The merge was rolled back")
+            names = "\n".join(name for name in files if name)
+            return SyncStatus(
+                SyncState.CONFLICT,
+                "These pages were changed here and on the server. Your version is "
+                f"unchanged, the other one is on the server:\n{names}",
+            )
+
+    @staticmethod
+    def _has_pull_config(repo: git.Repo) -> bool:
+        """Return True if the user chose how to combine diverged branches."""
+        pattern = rf"^(pull\.(rebase|ff)|branch\.{re.escape(repo.active_branch.name)}\.rebase)$"
+        try:
+            return bool(repo.git.config("--get-regexp", pattern))
+        except git.GitCommandError:
+            return False
+
+    @staticmethod
+    def _unpushed(repo: git.Repo, remote: git.Remote) -> int:
+        """Count the commits that are not on the remote yet."""
+        if repo.head.is_detached or not repo.head.is_valid():
+            return 0
+        ref = _remote_ref(repo, remote)
+        return _count_commits(repo, f"{ref}..HEAD" if ref else "HEAD")
+
+    def _waiting(self, repo: git.Repo, remote: git.Remote) -> str:
+        """Describe the commits that are not on the remote yet."""
+        count = self._unpushed(repo, remote)
+        return f"{count} commit(s) not on the server yet.\n" if count else ""
+
+    def _push_to_remote(self, repo: git.Repo, remote: git.Remote) -> SyncStatus:
+        """Push new commits to one remote."""
+        previous = self._results.get(remote.name)
+        if _merge_in_progress(repo):
+            return SyncStatus(SyncState.CONFLICT, "Skipped, a merge is not finished.")
+        if not self._unpushed(repo, remote):
+            return previous or SyncStatus(SyncState.SYNCED)
+        # The branch has to be named if it does not track this remote
+        branch = None if _tracks(repo, remote) else repo.active_branch.name
+        try:
+            self._run_git(repo, "push", remote.name, branch)
+        except SyncError as e:
+            logger.warning(f"Git push error for remote {remote.name}: {e}")
+            waiting = self._waiting(repo, remote)
+            if REJECTED_ERRORS.search(str(e)):
+                if previous and previous.state is SyncState.CONFLICT:
+                    return previous
+                return SyncStatus(
+                    SyncState.PUSH_FAILED,
+                    f"{waiting}The server has newer changes. Sync to load them.\n{e}",
+                )
+            return SyncStatus(classify_error(str(e), SyncState.PUSH_FAILED), f"{waiting}{e}")
+        return SyncStatus(SyncState.SYNCED)
 
 
 class NoteGit(QtCore.QObject):
-    """Main Git wrapper class with thread-safe operations.
+    """Git access for one project.
 
     Signals:
         trigger_push: Triggers a background push operation
-        trigger_pull: Triggers a background pull operation
-        sync_failed: A remote could not be synchronised (str: message)
+        trigger_sync: Triggers fetch, merge and push in the background
+        status_changed: The state of the synchronisation changed (SyncStatus)
+        notes_updated: Changes from a remote were merged
     """
 
     # Signals to trigger worker in other thread
     trigger_push = QtCore.Signal(str)
-    trigger_pull = QtCore.Signal(str)
-    sync_failed = QtCore.Signal(str)
+    trigger_sync = QtCore.Signal(str)
+    status_changed = QtCore.Signal(object)
+    notes_updated = QtCore.Signal()
 
     def __init__(self, project_path: str) -> None:
         """Initialize Git wrapper for given project path.
@@ -240,38 +482,39 @@ class NoteGit(QtCore.QObject):
             self.repo = self.init_git(project_path)
             is_new = True
 
+        self.local = LocalChanges()
+        self.status = SyncStatus(SyncState.PENDING if self.repo.remotes else SyncState.NO_REMOTE)
+
         # Setup worker thread
         self.git_thread = QtCore.QThread()
-        self.git_worker = GitWorker()
+        self.git_worker = GitWorker(self.local)
         self.git_worker.moveToThread(self.git_thread)
 
         # Connect trigger signals to worker slots
-        self.trigger_pull.connect(self.git_worker.do_pull)
+        self.trigger_sync.connect(self.git_worker.do_sync)
         self.trigger_push.connect(self.git_worker.do_push)
 
         # Connect result signals
-        self.git_worker.push_finished.connect(lambda: logger.info("Background push finished"))
-        self.git_worker.push_failed.connect(
-            lambda err: logger.error(f"Background push failed: {err}")
-        )
-        self.git_worker.pull_finished.connect(self.on_pull_finished)
-        self.git_worker.remote_failed.connect(self.sync_failed)
-        self.git_worker.pull_failed.connect(
-            lambda err: logger.error(f"Background pull failed: {err}")
-        )
+        self.git_worker.status_changed.connect(self._set_status)
+        self.git_worker.notes_updated.connect(self.notes_updated)
 
         # Start thread
         self.git_thread.start()
 
         if not is_new:
             logger.info("Repository loaded successfully")
-            # Start initial pull asynchronously
-            self.trigger_pull.emit(self.project_path)
+            self.sync()
 
-    def on_pull_finished(self) -> None:
-        """Called when background pull completes."""
-        logger.info("Background pull finished")
-        self._check_dirty_git()
+    @QtCore.Slot(object)
+    def _set_status(self, status: SyncStatus) -> None:
+        """Remember and announce the state of the synchronisation."""
+        logger.info(f"Sync status: {status.state.name} {status.detail}")
+        self.status = status
+        self.status_changed.emit(status)
+
+    def sync(self) -> None:
+        """Commit leftovers, fetch, merge and push in the background."""
+        self.trigger_sync.emit(self.project_path)
 
     def get_remotes(self) -> list[dict[str, str]]:
         """List all remotes as dicts with 'name' and 'url'."""
@@ -284,7 +527,8 @@ class NoteGit(QtCore.QObject):
     def add_remote(self, name: str, url: str) -> bool:
         """Add a remote. Returns False if it exists or is invalid."""
         try:
-            self.repo.create_remote(name, url)
+            with self.local.lock:
+                self.repo.create_remote(name, url)
             return True
         except Exception as e:
             logger.error(f"Error adding remote {name}: {e}")
@@ -293,7 +537,8 @@ class NoteGit(QtCore.QObject):
     def update_remote_url(self, name: str, url: str) -> bool:
         """Change the URL of an existing remote."""
         try:
-            self.repo.remote(name).set_url(url)
+            with self.local.lock:
+                self.repo.remote(name).set_url(url)
             return True
         except Exception as e:
             logger.error(f"Error updating remote {name}: {e}")
@@ -302,7 +547,8 @@ class NoteGit(QtCore.QObject):
     def remove_remote(self, name: str) -> bool:
         """Remove an existing remote."""
         try:
-            self.repo.delete_remote(self.repo.remote(name))
+            with self.local.lock:
+                self.repo.delete_remote(self.repo.remote(name))
             return True
         except Exception as e:
             logger.error(f"Error removing remote {name}: {e}")
@@ -323,7 +569,7 @@ class NoteGit(QtCore.QObject):
     def set_git_config(self, name: str, email: str) -> bool:
         """Store user name and email for this repository only."""
         try:
-            with self.repo.config_writer() as writer:
+            with self.local.lock, self.repo.config_writer() as writer:
                 writer.set_value("user", "name", name)
                 writer.set_value("user", "email", email)
             return True
@@ -374,22 +620,6 @@ class NoteGit(QtCore.QObject):
             logger.error(f"Error diffing {file_path}: {e}")
             return f"Comparison failed:\n{e}"
 
-    def _check_dirty_git(self) -> None:
-        """Check if git repository has uncommitted changes and commit them."""
-        if _merge_in_progress(self.repo):
-            return
-
-        logger.info("Checking if git is dirty")
-        if self.repo.is_dirty():
-            logger.warning("Git repository has uncommitted changes")
-            try:
-                diffs = self.repo.index.diff(None)
-                for diff in diffs:
-                    if diff.a_path:
-                        self.update_file(diff.a_path)
-            except Exception as e:
-                logger.error(f"Error checking dirty files: {e}")
-
     @staticmethod
     def init_git(project_path: str) -> git.Repo:
         """Initialize a new git repository.
@@ -424,38 +654,46 @@ class NoteGit(QtCore.QObject):
             raise
         return repo
 
-    def add_file(self, file_name: str) -> None:
+    def add_file(self, file_name: str) -> bool:
         """Add a new file to git and commit.
 
         Args:
             file_name: Relative path of the file to add
-        """
-        logger.info(f"Adding file {file_name} to git")
-        try:
-            self.repo.index.add([file_name])
-            self.repo.index.commit(f"Add file {file_name}")
-            self.push()
-        except Exception as e:
-            logger.error(f"Error adding file {file_name}: {e}")
 
-    def update_file(self, file_name: str) -> None:
+        Returns:
+            False if the commit failed. The status then has the reason
+        """
+        return self._commit(file_name, f"Add file {file_name}")
+
+    def update_file(self, file_name: str) -> bool:
         """Update an existing file in git and commit.
 
         Args:
             file_name: Relative path of the file to update
+
+        Returns:
+            False if the commit failed. The status then has the reason
         """
-        logger.info(f"Updating file {file_name}")
-        try:
-            self.repo.index.add([file_name])
-            self.repo.index.commit(f"Update file {file_name}")
+        return self._commit(file_name, f"Update file {file_name}")
+
+    def _commit(self, file_name: str, message: str) -> bool:
+        """Commit a file and push it in the background."""
+        logger.info(message)
+        if self.local.commit(self.repo, file_name, message):
+            if self.repo.remotes:
+                self._set_status(SyncStatus(SyncState.PENDING))
             self.push()
-        except Exception as e:
-            logger.error(f"Error updating file {file_name}: {e}")
+            return True
+        problem = self.local.problem(self.repo)
+        if problem:
+            self._set_status(problem)
+        return False
 
     def push(self) -> None:
-        """Trigger background push operation."""
-        logger.debug("Triggering background push...")
-        self.trigger_push.emit(self.project_path)
+        """Push in the background. Commits made until it starts are included."""
+        if not self.git_worker.push_queued.is_set():
+            self.git_worker.push_queued.set()
+            self.trigger_push.emit(self.project_path)
 
     def list_all_files(self) -> list[str]:
         """List all files tracked by git.
@@ -497,7 +735,7 @@ class NoteGit(QtCore.QObject):
 
         # Disconnect all signals to prevent further operations
         try:
-            self.trigger_pull.disconnect()
+            self.trigger_sync.disconnect()
             self.trigger_push.disconnect()
         except TypeError:
             pass  # Already disconnected

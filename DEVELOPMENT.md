@@ -187,6 +187,10 @@ class NoteGit:
         self.trigger_push.connect(self.git_worker.do_push)
 ```
 
+Commits run in the main thread, syncing in the worker. Everything that changes the
+index, the branch or the working tree holds `LocalChanges.lock`. Fetch and push run
+without it, so saving never waits for the server.
+
 ### 3. Singleton Cache
 ```python
 _search_index = SearchIndex()  # Module-level singleton

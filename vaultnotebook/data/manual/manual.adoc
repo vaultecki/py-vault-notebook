@@ -167,7 +167,7 @@ GitLab, your own server, or a folder on a network drive.
   every version.
 . Under *Remotes*, add a remote with the name `origin` and the address of the
   repository.
-. Save any page. This uploads all notes for the first time.
+. Close the window. This uploads all notes for the first time.
 . In a terminal in the project folder, connect the branch with the server:
 +
 ----
@@ -188,17 +188,32 @@ terminal without a question, it works in VaultNotebook.
 * When a project is opened, VaultNotebook gets the changes from the server.
 * When you save, it uploads your change in the background.
 * Without a connection you can keep working. Your changes are uploaded later.
-* Problems appear for a few seconds at the bottom of the window.
+* The state is always shown at the bottom right of the window. Click it to sync now
+  or, if there is a problem, to see the reason.
 
-To get changes while VaultNotebook is running, switch to another project and back,
-or restart it.
+[cols="1,2"]
+|===
+|State |Meaning
+
+|Synced |Everything is on the server.
+|Sync pending |Your change is saved and will be uploaded in a moment.
+|Syncing … |VaultNotebook is talking to the server.
+|Server not reachable |Your changes are kept here and uploaded later.
+|Login failed |The server refused the access. Check your SSH key or password helper.
+|Push failed |The upload was refused, usually because the server has newer changes.
+Click the state and then *Sync now*.
+|Merge conflict |The same place was changed on two computers, see <<conflicts>>.
+|Changes not committed |A change is saved in the file, but not in the history yet.
+|Sync failed |Something else went wrong. Click the state for the message of git.
+|Not synced |No server is set up.
+|===
 
 [[conflicts]]
 === Resolving conflicts
 
 If you change the same place of a page on two computers, git cannot decide which
-text is correct. VaultNotebook then leaves your notes unchanged and reports that
-the sync failed. Resolve the conflict in a terminal in the project folder:
+text is correct. VaultNotebook then leaves your notes unchanged and shows
+*Merge conflict*. Click it to see which pages are affected. Resolve the conflict in a terminal in the project folder:
 
 . Run `git pull --no-rebase`. Git names the files with conflicts.
 . Open these files in a text editor. Both texts are there, between `<<<<<<<` and
@@ -238,8 +253,8 @@ delete its entry there. The notes themselves are not deleted.
 == Solving problems
 
 Sync failed::
-Run `git pull` and then `git push` in the project folder. Git shows the reason.
-Without a connection to the server this message is normal.
+Click the state at the bottom right to see the reason, see <<sync>>. Without a
+connection to the server, *Server not reachable* is normal.
 
 A page is not found by the search::
 The file may not belong to the history yet, see <<outside,Changing files outside

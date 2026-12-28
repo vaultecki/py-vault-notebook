@@ -1,6 +1,7 @@
 # Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
+import pathlib
 import time
 
 import git
@@ -8,6 +9,7 @@ import pytest
 from conftest import make_vault, wait_until
 
 from vaultnotebook import notegit
+from vaultnotebook.notegit import SyncState
 
 
 @pytest.fixture
@@ -61,20 +63,26 @@ def test_push_to_remote_added_without_upstream(note, tmp_path):
     assert wait_until(lambda: bare.heads and bare.heads[0].commit == note.repo.head.commit)
 
 
-def test_pull_conflict_never_commits_markers(app, tmp_path):
+@pytest.mark.parametrize("rebase", ["true", "false"])
+def test_pull_conflict_never_commits_markers(app, tmp_path, rebase):
     origin = make_vault(tmp_path / "origin", {"a.adoc": "one\n"})
     clone = origin.clone(str(tmp_path / "vault"))
     (tmp_path / "origin/a.adoc").write_text("remote\n")
     origin.git.commit("-am", "remote")
     (tmp_path / "vault/a.adoc").write_text("local\n")
     clone.git.commit("-am", "local")
-    head = clone.head.commit.hexsha
+    clone.git.config("pull.rebase", rebase)
 
     note = notegit.NoteGit(str(tmp_path / "vault"))
     try:
-        messages = []
-        note.sync_failed.connect(messages.append)
-        assert wait_until(lambda: messages)
+        assert wait_until(lambda: note.status.state is SyncState.CONFLICT)
+        assert "a.adoc" in note.status.detail
+        # Saving goes on, and the conflict stays visible
+        (tmp_path / "vault/b.adoc").write_text("new\n")
+        note.add_file("b.adoc")
+        head = clone.head.commit.hexsha
+        assert note.status.state is SyncState.PENDING
+        assert wait_until(lambda: note.status.state is SyncState.CONFLICT)
         assert wait_until(lambda: False, 200) is False
         assert (tmp_path / "vault/a.adoc").read_text() == "local\n"
         assert clone.head.commit.hexsha == head
@@ -124,3 +132,185 @@ def test_new_project_keeps_existing_gitignore(app, tmp_path):
     note = notegit.NoteGit(str(vault))
     note.cleanup()
     assert (vault / ".gitignore").read_text() == "secret\n"
+
+
+@pytest.fixture
+def synced(app, tmp_path):
+    """A project and a second clone ("other computer") with the same server."""
+    bare = git.Repo.init(tmp_path / "bare.git", bare=True)
+    repo = make_vault(tmp_path / "vault", {"a.adoc": "one\n"})
+    repo.create_remote("origin", str(tmp_path / "bare.git"))
+    repo.git.push("-u", "origin", "main")
+    other = bare.clone(str(tmp_path / "other"))
+    note = notegit.NoteGit(str(tmp_path / "vault"))
+    assert wait_until(lambda: note.status.state is SyncState.SYNCED)
+    yield note, other, bare
+    note.cleanup()
+
+
+def commit_on(repo, name, text):
+    (pathlib.Path(repo.working_dir) / name).write_text(text)
+    repo.git.add(name)
+    repo.git.commit("-m", f"other {name}")
+    # The app may push in between
+    for _ in range(20):
+        repo.git.pull("--rebase")
+        try:
+            repo.git.push()
+            return
+        except git.GitCommandError:
+            continue
+    raise AssertionError("could not push")
+
+
+@pytest.mark.parametrize("config", [None, "true", "false"])
+def test_diverged_branches_are_combined(synced, isolated_home, config):
+    note, other, bare = synced
+    text = (isolated_home / ".gitconfig").read_text().replace("[pull]\n\trebase = false\n", "")
+    (isolated_home / ".gitconfig").write_text(text)
+    if config:
+        note.repo.git.config("pull.rebase", config)
+    commit_on(other, "b.adoc", "other\n")
+    (pathlib.Path(note.project_path) / "a.adoc").write_text("mine\n")
+    note.update_file("a.adoc")
+    assert wait_until(lambda: note.status.state is SyncState.PUSH_FAILED)
+    updates = []
+    note.notes_updated.connect(lambda: updates.append(1))
+    note.sync()
+    assert wait_until(lambda: note.status.state is SyncState.SYNCED)
+    assert updates
+    assert bare.heads[0].commit == note.repo.head.commit
+    assert {"a.adoc", "b.adoc"} <= set(note.list_all_files())
+
+
+def test_commits_during_sync_are_never_lost(synced):
+    note, other, bare = synced
+    note.repo.git.config("pull.rebase", "true")
+    names = [f"n{i}.adoc" for i in range(25)]
+    for i, name in enumerate(names):
+        if i % 5 == 0:
+            commit_on(other, f"o{i}.adoc", "x")
+            note.sync()
+        (pathlib.Path(note.project_path) / name).write_text(name)
+        note.add_file(name)
+        wait_until(lambda: False, 15)
+    note.sync()
+    assert wait_until(lambda: note.status.state is SyncState.SYNCED)
+    expected = {*names, *(f"o{i}.adoc" for i in range(0, 25, 5))}
+    assert expected <= set(bare.git.ls_tree("--name-only", "main").split("\n"))
+    assert not note.repo.is_dirty()
+
+
+def test_saving_waits_for_a_running_merge(synced, tmp_path):
+    note, other, bare = synced
+    # Keeps git busy in the middle of the merge
+    hook = tmp_path / "vault/.git/hooks/post-merge"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(f"#!/bin/sh\ntouch '{tmp_path}/start'\nsleep 0.5\ntouch '{tmp_path}/end'\n")
+    hook.chmod(0o755)
+    commit_on(other, "b.adoc", "other\n")
+    note.sync()
+    deadline = time.monotonic() + 8
+    while not (tmp_path / "start").exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert not (tmp_path / "end").exists()
+
+    (tmp_path / "vault/a.adoc").write_text("mine\n")
+    note.update_file("a.adoc")
+    assert (tmp_path / "end").exists()
+    assert note.repo.head.commit.message == "Update file a.adoc"
+    assert {"a.adoc", "b.adoc"} <= set(note.list_all_files())
+    assert wait_until(lambda: bare.heads[0].commit == note.repo.head.commit)
+
+
+def test_saving_does_not_wait_for_the_server(app, tmp_path, monkeypatch):
+    repo = make_vault(tmp_path / "vault", {"a.adoc": "one\n"})
+    repo.create_remote("origin", "ssh://git@example.invalid/x.git")
+    monkeypatch.setenv("GIT_SSH_COMMAND", "sleep 20 #")
+    monkeypatch.setattr(notegit, "SHUTDOWN_GRACE_MS", 100)
+    note = notegit.NoteGit(str(tmp_path / "vault"))
+    try:
+        assert wait_until(lambda: note.git_worker._process is not None)
+        start = time.monotonic()
+        (tmp_path / "vault/a.adoc").write_text("two\n")
+        note.update_file("a.adoc")
+        assert time.monotonic() - start < 2
+        assert repo.head.commit.message == "Update file a.adoc"
+    finally:
+        note.cleanup()
+
+
+def test_failed_commit_is_shown_and_repeated(note, tmp_path):
+    lock = tmp_path / "vault/.git/index.lock"
+    lock.touch()
+    (tmp_path / "vault/new.adoc").write_text("x")
+    assert not note.add_file("new.adoc")
+    assert note.status.state is SyncState.UNCOMMITTED
+    assert "index.lock" in note.status.detail
+    assert "new.adoc" in note.status.detail
+    lock.unlink()
+    note.sync()
+    assert wait_until(lambda: note.status.state is SyncState.NO_REMOTE)
+    assert "new.adoc" in note.list_all_files()
+
+
+def test_nothing_is_committed_during_a_foreign_merge(note, tmp_path):
+    head = note.repo.head.commit.hexsha
+    (tmp_path / "vault/.git/MERGE_HEAD").write_text(head + "\n")
+    (tmp_path / "vault/a.adoc").write_text("two\n")
+    assert not note.update_file("a.adoc")
+    assert note.status.state is SyncState.CONFLICT
+    assert note.repo.head.commit.hexsha == head
+
+
+def test_files_deleted_outside_of_the_app_are_committed(note, tmp_path):
+    (tmp_path / "vault/a.adoc").unlink()
+    note.sync()
+    assert wait_until(lambda: "a.adoc" not in note.list_all_files())
+    assert wait_until(lambda: not note.repo.is_dirty())
+
+
+def test_missing_server_is_offline(synced, tmp_path):
+    note, _, bare = synced
+    (tmp_path / "bare.git").rename(tmp_path / "gone.git")
+    (tmp_path / "vault/a.adoc").write_text("two\n")
+    note.update_file("a.adoc")
+    assert wait_until(lambda: note.status.state is SyncState.OFFLINE)
+    assert "1 commit(s)" in note.status.detail
+    (tmp_path / "gone.git").rename(tmp_path / "bare.git")
+    note.sync()
+    assert wait_until(lambda: note.status.state is SyncState.SYNCED)
+    assert bare.heads[0].commit == note.repo.head.commit
+
+
+@pytest.mark.parametrize(
+    ("output", "state"),
+    [
+        (
+            "ssh: connect to host x port 22: Connection timed out\n"
+            "fatal: Could not read from remote repository.",
+            SyncState.OFFLINE,
+        ),
+        ("ssh: Could not resolve hostname x: Name or service not known", SyncState.OFFLINE),
+        (
+            "fatal: unable to access 'https://x/': Failed to connect to x port 443",
+            SyncState.OFFLINE,
+        ),
+        (
+            "git@x: Permission denied (publickey).\nfatal: Could not read from remote repository.",
+            SyncState.AUTH_FAILED,
+        ),
+        (
+            "fatal: could not read Username for 'https://x': terminal prompts disabled",
+            SyncState.AUTH_FAILED,
+        ),
+        ("Host key verification failed.", SyncState.AUTH_FAILED),
+        ("fatal: bad object", SyncState.FAILED),
+    ],
+)
+def test_classify_error(output, state):
+    assert notegit.classify_error(output, SyncState.FAILED) is state
+
+
+def test_passwords_are_removed_from_output():
+    assert notegit._clean_output(b"access 'https://me:secret@x/y'\n") == "access 'https://x/y'"

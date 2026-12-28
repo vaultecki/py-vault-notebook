@@ -21,7 +21,7 @@ under the GPL. This combination is therefore distributed under the terms of the
 | Kerberos 5 | MIT and others (`krb5.NOTICE`) | <https://kerberos.org/dist/krb5/> |
 | libevent, re2, snappy | BSD-3-Clause | <https://github.com/libevent/libevent>, <https://github.com/google/re2>, <https://github.com/google/snappy> |
 | minizip, part of zlib | Zlib (`zlib.LICENSE`) | <https://zlib.net/> |
-| pciutils | GPL-2.0-or-later (text: `git.COPYING`) | <https://mj.ucw.cz/download/linux/pci/> |
+| pciutils | GPL-2.0-or-later (text: `git.COPYING`) | attached to every release, and <https://mj.ucw.cz/download/linux/pci/> |
 | Chromium, part of Qt WebEngine | BSD-3-Clause and [many others](https://doc.qt.io/qt-6/qtwebengine-licensing.html) | part of the source code of Qt WebEngine |
 
 PySide6, Qt WebEngine and the libraries listed after them come unchanged from the base apps

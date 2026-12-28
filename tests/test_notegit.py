@@ -56,7 +56,7 @@ def test_history_content_and_diff(note, tmp_path):
 
 
 def test_push_to_remote_added_without_upstream(note, tmp_path):
-    bare = git.Repo.init(tmp_path / "bare.git", bare=True)
+    bare = git.Repo.init(tmp_path / "bare.git", bare=True, initial_branch="main")
     assert note.add_remote("origin", str(tmp_path / "bare.git"))
     (tmp_path / "vault/a.adoc").write_text("two\n")
     note.update_file("a.adoc")
@@ -112,7 +112,7 @@ def test_cleanup_aborts_hanging_sync(app, tmp_path, monkeypatch):
 
 
 def test_leftover_commits_are_pushed_on_start(app, tmp_path):
-    bare = git.Repo.init(tmp_path / "bare.git", bare=True)
+    bare = git.Repo.init(tmp_path / "bare.git", bare=True, initial_branch="main")
     repo = make_vault(tmp_path / "vault", {"a.adoc": "one\n"})
     repo.create_remote("origin", str(tmp_path / "bare.git"))
     repo.git.push("-u", "origin", "main")
@@ -137,7 +137,7 @@ def test_new_project_keeps_existing_gitignore(app, tmp_path):
 @pytest.fixture
 def synced(app, tmp_path):
     """A project and a second clone ("other computer") with the same server."""
-    bare = git.Repo.init(tmp_path / "bare.git", bare=True)
+    bare = git.Repo.init(tmp_path / "bare.git", bare=True, initial_branch="main")
     repo = make_vault(tmp_path / "vault", {"a.adoc": "one\n"})
     repo.create_remote("origin", str(tmp_path / "bare.git"))
     repo.git.push("-u", "origin", "main")

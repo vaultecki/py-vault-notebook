@@ -1,5 +1,13 @@
 # Changelog - VaultNotebook
 
+## Unreleased
+
+### Added
+- The source code of pciutils (GPL), which is part of the Flatpak, is attached to every release
+
+### Fixed
+- Tests failed if git was set up with `GIT_CONFIG_GLOBAL` and another default branch than `main`
+
 ## Version 0.4.0 - 2026-12-28
 
 ### Added

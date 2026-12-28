@@ -18,13 +18,16 @@ under the GPL. This combination is therefore distributed under the terms of the
 | git, a separate program | GPL-2.0-only, parts under other licenses | attached to every release, and <https://www.kernel.org/pub/software/scm/git/> |
 | PySide6, Shiboken6 | LGPL-3.0-only (`LGPL-3.0.txt`) | <https://code.qt.io/cgit/pyside/pyside-setup.git/> |
 | Qt WebEngine, Qt PDF, Qt WebView | LGPL-3.0-only | <https://code.qt.io/cgit/qt/qtwebengine.git/> |
+| Kerberos 5 | MIT and others (`krb5.NOTICE`) | <https://kerberos.org/dist/krb5/> |
+| libevent, re2, snappy | BSD-3-Clause | <https://github.com/libevent/libevent>, <https://github.com/google/re2>, <https://github.com/google/snappy> |
+| minizip, part of zlib | Zlib (`zlib.LICENSE`) | <https://zlib.net/> |
+| pciutils | GPL-2.0-or-later (text: `git.COPYING`) | <https://mj.ucw.cz/download/linux/pci/> |
 | Chromium, part of Qt WebEngine | BSD-3-Clause and [many others](https://doc.qt.io/qt-6/qtwebengine-licensing.html) | part of the source code of Qt WebEngine |
 
-PySide6 and Qt WebEngine come unchanged from the base apps
+PySide6, Qt WebEngine and the libraries listed after them come unchanged from the base apps
 [io.qt.PySide.BaseApp](https://github.com/flathub/io.qt.PySide.BaseApp) and
 [io.qt.qtwebengine.BaseApp](https://github.com/flathub/io.qt.qtwebengine.BaseApp),
-branch 6.11. These repositories list the exact versions, patches and the smaller
-libraries that belong to them. Qt itself is part of the KDE runtime, which is not
+branch 6.11. These repositories list the exact versions, addresses and patches. Qt itself is part of the KDE runtime, which is not
 contained in this package.
 
 The exact version, address and checksum of every other component is in the build
@@ -33,5 +36,7 @@ it you can build the package yourself, also with changed versions of the librari
 
 ## License texts
 
-- `/app/share/licenses/io.github.vaultecki.VaultNotebook`: VaultNotebook, GPL, LGPL, D3, git
+- `/app/share/licenses/io.github.vaultecki.VaultNotebook`: VaultNotebook, GPL, LGPL, D3, git,
+  Kerberos, zlib
+- `/app/share/licenses/io.qt.qtwebengine.BaseApp`: Chromium, libevent, re2, snappy
 - `/app/lib/python3.*/site-packages/*.dist-info`: Python packages

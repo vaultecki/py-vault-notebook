@@ -77,7 +77,8 @@ jobs:
           flatpak run --command=sh "$APP_ID" -c '
             set -e
             cd "/app/share/licenses/$FLATPAK_ID"
-            for file in LICENSE NOTICE.md GPL-3.0.txt LGPL-3.0.txt d3.LICENSE git.COPYING git.LGPL-2.1; do
+            for file in LICENSE NOTICE.md GPL-3.0.txt LGPL-3.0.txt d3.LICENSE git.COPYING git.LGPL-2.1 krb5.NOTICE zlib.LICENSE \
+                ../io.qt.qtwebengine.BaseApp/qt6-qtwebengine/LICENSE.Chromium; do
               test -s "$file" || { echo "missing: $file"; exit 1; }
             done
             cd /app/lib/python3.*/site-packages
@@ -91,11 +92,11 @@ jobs:
           '
       - name: Run the test suite inside the package
         run: |
-          pip install --target test-tools pytest
-          # Without the source folder, so that the installed code is tested
-          mkdir run && cp -r tests run/
-          dbus-run-session flatpak run --cwd="$PWD/run" --command=python3 \
-            --env=PYTHONPATH="$PWD/test-tools" --env=QT_QPA_PLATFORM=offscreen \
+          # Outside of the source folder, so that the installed code is tested
+          mkdir ~/package-test && cp -r tests ~/package-test/
+          pip install --target ~/package-test/tools pytest
+          dbus-run-session flatpak run --cwd="$HOME/package-test" --command=python3 \
+            --env=PYTHONPATH="$HOME/package-test/tools" --env=QT_QPA_PLATFORM=offscreen \
             "$APP_ID" -m pytest -p no:cacheprovider tests
       - name: Start the app
         run: |

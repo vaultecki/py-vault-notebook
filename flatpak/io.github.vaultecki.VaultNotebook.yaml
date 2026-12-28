@@ -11,6 +11,8 @@ base-version: "6.11"
 command: vaultnotebook
 
 finish-args:
+  # Without this, PySide6 looks for the process in the runtime and aborts
+  - --env=QTWEBENGINEPROCESS_PATH=/app/bin/QtWebEngineProcess
   - --share=ipc
   - --share=network
   - --socket=wayland
@@ -30,6 +32,10 @@ cleanup:
   - /share/man
 cleanup-commands:
   - /app/cleanup-BaseApp.sh
+  # Build tools and spelling dictionaries of the base apps, not used by the app
+  - rm -rf /app/lib/libLLVM* /app/lib/libclang* /app/lib/clang /app/bin/shiboken6*
+  - rm -rf /app/bin/patchelf /app/qtwebengine_dictionaries
+  - cd /app/lib/python3.*/site-packages && rm -rf shiboken6_generator* patchelf* distro* pyproject_hooks* OpenGL pyopengl*
 
 modules:
   - name: git

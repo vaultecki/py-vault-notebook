@@ -9,7 +9,8 @@
 
 ### Fixed
 - Saving while changes were merged in the background could lose a commit
-- A new page whose commit failed was never committed
+- A failed commit was only written to the log. Now a message explains it when saving, and
+  the commit is repeated
 - Notes changed on two computers did not sync if git had no setting for `pull.rebase`
 
 ## Version 0.3.0 - 2026-12-28

@@ -7,7 +7,8 @@ Two threads use the repository. Commits are made in the main thread, syncing run
 in a worker thread. Two rules keep them apart:
 
 - Everything that changes the index, the current branch or the working tree holds
-  the lock of LocalChanges: commits, merging, rolling back a merge.
+  the lock of LocalChanges: commits, merging, rolling back a merge. So do changes of
+  the git settings.
 - Network commands (fetch, push) run without the lock. They only touch
   remote-tracking branches, so saving never waits for a slow server.
 """
@@ -152,6 +153,7 @@ class LocalChanges:
         self.lock = threading.RLock()
         # Files whose commit failed, with the commit message. They are tried again
         self._failed: dict[str, str] = {}
+        self._last_error = ""
 
     def commit(self, repo: git.Repo, file_name: str, message: str) -> bool:
         """Commit one file. Returns False if that is not possible right now."""
@@ -168,6 +170,7 @@ class LocalChanges:
                 repo.index.commit(message)
             except Exception as e:
                 logger.error(f"Error committing {file_name}: {e}")
+                self._last_error = str(e)
                 return False
             del self._failed[file_name]
             return True
@@ -196,11 +199,12 @@ class LocalChanges:
                     "saved, but not committed. Please finish it with git.",
                 )
             if self._failed or repo.is_dirty(submodules=False):
-                files = "\n".join(sorted(self._failed))
+                names = ", ".join(sorted(self._failed))
+                reason = f"\n{names}\n{self._last_error}" if self._failed else ""
                 return SyncStatus(
                     SyncState.UNCOMMITTED,
                     "Some changes are saved, but could not be committed. This is tried "
-                    f"again with the next sync.\n{files}".strip(),
+                    f"again with the next sync.{reason}",
                 )
         return None
 
@@ -523,7 +527,8 @@ class NoteGit(QtCore.QObject):
     def add_remote(self, name: str, url: str) -> bool:
         """Add a remote. Returns False if it exists or is invalid."""
         try:
-            self.repo.create_remote(name, url)
+            with self.local.lock:
+                self.repo.create_remote(name, url)
             return True
         except Exception as e:
             logger.error(f"Error adding remote {name}: {e}")
@@ -532,7 +537,8 @@ class NoteGit(QtCore.QObject):
     def update_remote_url(self, name: str, url: str) -> bool:
         """Change the URL of an existing remote."""
         try:
-            self.repo.remote(name).set_url(url)
+            with self.local.lock:
+                self.repo.remote(name).set_url(url)
             return True
         except Exception as e:
             logger.error(f"Error updating remote {name}: {e}")
@@ -541,7 +547,8 @@ class NoteGit(QtCore.QObject):
     def remove_remote(self, name: str) -> bool:
         """Remove an existing remote."""
         try:
-            self.repo.delete_remote(self.repo.remote(name))
+            with self.local.lock:
+                self.repo.delete_remote(self.repo.remote(name))
             return True
         except Exception as e:
             logger.error(f"Error removing remote {name}: {e}")
@@ -562,7 +569,7 @@ class NoteGit(QtCore.QObject):
     def set_git_config(self, name: str, email: str) -> bool:
         """Store user name and email for this repository only."""
         try:
-            with self.repo.config_writer() as writer:
+            with self.local.lock, self.repo.config_writer() as writer:
                 writer.set_value("user", "name", name)
                 writer.set_value("user", "email", email)
             return True
@@ -647,33 +654,40 @@ class NoteGit(QtCore.QObject):
             raise
         return repo
 
-    def add_file(self, file_name: str) -> None:
+    def add_file(self, file_name: str) -> bool:
         """Add a new file to git and commit.
 
         Args:
             file_name: Relative path of the file to add
-        """
-        self._commit(file_name, f"Add file {file_name}")
 
-    def update_file(self, file_name: str) -> None:
+        Returns:
+            False if the commit failed. The status then has the reason
+        """
+        return self._commit(file_name, f"Add file {file_name}")
+
+    def update_file(self, file_name: str) -> bool:
         """Update an existing file in git and commit.
 
         Args:
             file_name: Relative path of the file to update
-        """
-        self._commit(file_name, f"Update file {file_name}")
 
-    def _commit(self, file_name: str, message: str) -> None:
+        Returns:
+            False if the commit failed. The status then has the reason
+        """
+        return self._commit(file_name, f"Update file {file_name}")
+
+    def _commit(self, file_name: str, message: str) -> bool:
         """Commit a file and push it in the background."""
         logger.info(message)
         if self.local.commit(self.repo, file_name, message):
             if self.repo.remotes:
                 self._set_status(SyncStatus(SyncState.PENDING))
             self.push()
-        else:
-            problem = self.local.problem(self.repo)
-            if problem:
-                self._set_status(problem)
+            return True
+        problem = self.local.problem(self.repo)
+        if problem:
+            self._set_status(problem)
+        return False
 
     def push(self) -> None:
         """Push in the background. Commits made until it starts are included."""

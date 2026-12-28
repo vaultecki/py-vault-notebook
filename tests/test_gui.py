@@ -327,6 +327,34 @@ def test_sync_status_is_shown_and_explained(window, monkeypatch):
     assert not window.sync_button.isEnabled()
 
 
+def test_failed_commit_is_reported_on_save(window, tmp_path, monkeypatch):
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: warnings.append(a[-1]))
+    lock = tmp_path / "vault/.git/index.lock"
+    editor = window.edit_page_window
+
+    def save(text):
+        editor.text_field.setPlainText(text)
+        editor.on_save_changes()
+
+    window.on_click_edit_page()
+    lock.touch()
+    save("== One\n")
+    save("== Two\n")
+    assert len(warnings) == 1
+    assert "index.asciidoc" in warnings[0]
+    assert window.sync_button.text() == "⚠ Changes not committed"
+
+    lock.unlink()
+    save("== Three\n")
+    assert wait_until(lambda: window.repo.status.state is main.notegit.SyncState.NO_REMOTE)
+    assert not window.repo.repo.is_dirty()
+    lock.touch()
+    save("== Four\n")
+    assert len(warnings) == 2
+    lock.unlink()
+
+
 def test_logo_is_a_valid_icon(app):
     assert not QtGui.QIcon(str(main.LOGO_FILE)).pixmap(32, 32).isNull()
 

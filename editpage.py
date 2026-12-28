@@ -13,35 +13,32 @@ import shutil
 import sys
 from typing import Optional, Dict, List
 
-import PyQt6
-import PyQt6.QtCore
-import PyQt6.QtGui
-import PyQt6.QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 logger = logging.getLogger(__name__)
 
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg")
 
 
-class AsciiDocTextEdit(PyQt6.QtWidgets.QPlainTextEdit):
+class AsciiDocTextEdit(QtWidgets.QPlainTextEdit):
     """
     Text field that reports dropped image files and handles all other drops as text.
 
     Signals:
         images_dropped: Emitted with the list of local image paths
     """
-    images_dropped = PyQt6.QtCore.pyqtSignal(list)
+    images_dropped = QtCore.Signal(list)
 
     @staticmethod
-    def _image_paths(mime_data: PyQt6.QtCore.QMimeData) -> List[str]:
+    def _image_paths(mime_data: QtCore.QMimeData) -> List[str]:
         paths = [url.toLocalFile() for url in mime_data.urls()]
         return [path for path in paths if path.lower().endswith(IMAGE_SUFFIXES)]
 
-    def canInsertFromMimeData(self, source: PyQt6.QtCore.QMimeData) -> bool:
+    def canInsertFromMimeData(self, source: QtCore.QMimeData) -> bool:
         """Accept images in addition to text."""
         return bool(self._image_paths(source)) or super().canInsertFromMimeData(source)
 
-    def insertFromMimeData(self, source: PyQt6.QtCore.QMimeData) -> None:
+    def insertFromMimeData(self, source: QtCore.QMimeData) -> None:
         """Called by Qt for drops and for pasting."""
         images = self._image_paths(source)
         if images:
@@ -50,7 +47,7 @@ class AsciiDocTextEdit(PyQt6.QtWidgets.QPlainTextEdit):
             super().insertFromMimeData(source)
 
 
-class EditPage(PyQt6.QtWidgets.QWidget):
+class EditPage(QtWidgets.QWidget):
     """
     Editor widget for AsciiDoc files with integrated Git support.
     
@@ -62,12 +59,12 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         show_commits_requested: Emitted when user wants to see commits
         show_history_requested: Emitted when user wants the file history (str: filename)
     """
-    ascii_file_changed = PyQt6.QtCore.pyqtSignal(str)
-    project_data_changed = PyQt6.QtCore.pyqtSignal(dict)
-    project_new_file = PyQt6.QtCore.pyqtSignal(str)
-    geometry_update = PyQt6.QtCore.pyqtSignal(tuple)
-    show_commits_requested = PyQt6.QtCore.pyqtSignal()
-    show_history_requested = PyQt6.QtCore.pyqtSignal(str)
+    ascii_file_changed = QtCore.Signal(str)
+    project_data_changed = QtCore.Signal(dict)
+    project_new_file = QtCore.Signal(str)
+    geometry_update = QtCore.Signal(tuple)
+    show_commits_requested = QtCore.Signal()
+    show_history_requested = QtCore.Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -80,7 +77,7 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         self.changed = False
 
         # UI
-        main_layout = PyQt6.QtWidgets.QVBoxLayout()
+        main_layout = QtWidgets.QVBoxLayout()
         self.text_field = AsciiDocTextEdit()
         self.text_field.images_dropped.connect(self.on_images_dropped)
         main_layout.addWidget(self.text_field)
@@ -89,19 +86,19 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         # Settings
         self.setLayout(main_layout)
         self.text_field.setLineWrapMode(
-            PyQt6.QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap
+            QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap
         )
-        self.setWindowModality(PyQt6.QtCore.Qt.WindowModality.ApplicationModal)
+        self.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal)
 
         # Signals
-        self._safe_connect_text_signal()
+        self.text_field.textChanged.connect(self.on_text_changed)
 
         # Shortcuts
-        PyQt6.QtGui.QShortcut(
-            PyQt6.QtGui.QKeySequence("Ctrl+S"), self
+        QtGui.QShortcut(
+            QtGui.QKeySequence("Ctrl+S"), self
         ).activated.connect(self.on_save_changes)
-        PyQt6.QtGui.QShortcut(
-            PyQt6.QtGui.QKeySequence("ESC"), self
+        QtGui.QShortcut(
+            QtGui.QKeySequence("ESC"), self
         ).activated.connect(self.close)
 
     def set_geometry(self, geometry: tuple) -> None:
@@ -114,52 +111,52 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         logger.info("Setting window size")
         self.setGeometry(geometry[0], geometry[1], geometry[2], geometry[3])
 
-    def _init_format_field(self) -> PyQt6.QtWidgets.QWidget:
+    def _init_format_field(self) -> QtWidgets.QWidget:
         """
         Initialize the toolbar with format and action buttons.
         
         Returns:
             Widget containing the toolbar
         """
-        format_container = PyQt6.QtWidgets.QWidget(self)
-        format_layout = PyQt6.QtWidgets.QGridLayout()
+        format_container = QtWidgets.QWidget(self)
+        format_layout = QtWidgets.QGridLayout()
         format_container.setLayout(format_layout)
 
         # Internal link button
-        show_docs_btn = PyQt6.QtWidgets.QPushButton("Show Docs")
+        show_docs_btn = QtWidgets.QPushButton("Show Docs")
         show_docs_btn.setToolTip("<b>Show all linkable internal documents</b>")
         format_layout.addWidget(show_docs_btn, 0, 0)
         show_docs_btn.clicked.connect(self.on_show_docs)
 
         # Open git button
-        open_git_btn = PyQt6.QtWidgets.QPushButton("Commits")
+        open_git_btn = QtWidgets.QPushButton("Commits")
         format_layout.addWidget(open_git_btn, 0, 1)
         open_git_btn.clicked.connect(self.on_open_git)
         
         # History button
-        history_btn = PyQt6.QtWidgets.QPushButton("📜")
+        history_btn = QtWidgets.QPushButton("📜")
         history_btn.setToolTip("<b>Versionshistorie dieser Datei anzeigen</b>")
         format_layout.addWidget(history_btn, 0, 2)
         history_btn.clicked.connect(self.on_show_history)
 
         # Save button
-        save_btn = PyQt6.QtWidgets.QPushButton("Speichern")
+        save_btn = QtWidgets.QPushButton("Speichern")
         format_layout.addWidget(save_btn, 1, 0)
         save_btn.clicked.connect(self.on_save_changes)
 
         # Discard changes button
-        discard_btn = PyQt6.QtWidgets.QPushButton("Verwerfen")
+        discard_btn = QtWidgets.QPushButton("Verwerfen")
         format_layout.addWidget(discard_btn, 1, 1)
         discard_btn.clicked.connect(self.on_discard_changes)
 
         # Upload button
-        upload_file_btn = PyQt6.QtWidgets.QPushButton("Upload File")
+        upload_file_btn = QtWidgets.QPushButton("Upload File")
         upload_file_btn.setToolTip("<b>Add files (img, pdf, ..) to project</b>")
         format_layout.addWidget(upload_file_btn, 0, 3)
         upload_file_btn.clicked.connect(self.on_upload)
 
         # Info button
-        info_button = PyQt6.QtWidgets.QPushButton("ℹ️")
+        info_button = QtWidgets.QPushButton("ℹ️")
         format_layout.addWidget(info_button, 1, 3)
         info_button.clicked.connect(self.on_click_info)
 
@@ -170,16 +167,16 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         if not self.changed:
             return
             
-        reply = PyQt6.QtWidgets.QMessageBox.question(
+        reply = QtWidgets.QMessageBox.question(
             self, 
             "Text verwerfen",
             "Wollen Sie den Text wirklich verwerfen?",
-            PyQt6.QtWidgets.QMessageBox.StandardButton.Yes | 
-            PyQt6.QtWidgets.QMessageBox.StandardButton.No,
-            PyQt6.QtWidgets.QMessageBox.StandardButton.No
+            QtWidgets.QMessageBox.StandardButton.Yes | 
+            QtWidgets.QMessageBox.StandardButton.No,
+            QtWidgets.QMessageBox.StandardButton.No
         )
         
-        if reply == PyQt6.QtWidgets.QMessageBox.StandardButton.Yes:
+        if reply == QtWidgets.QMessageBox.StandardButton.Yes:
             logger.info("Discarding changes")
             self.text_field.clear()
             self.load_content()
@@ -222,7 +219,7 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         if self.file_name:
             self.show_history_requested.emit(self.file_name)
         else:
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self, "Fehler", "Keine Datei geladen"
             )
 
@@ -240,7 +237,7 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         import_dir = self.project_data.get("import_dir", import_dir)
         
         # Select file to upload
-        import_file_tuple = PyQt6.QtWidgets.QFileDialog.getOpenFileName(
+        import_file_tuple = QtWidgets.QFileDialog.getOpenFileName(
             self, "Import file", import_dir, "*"
         )
         
@@ -260,14 +257,14 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         copy_dir = self.project_data.get("path")
         if not copy_dir:
             logger.error("No project path set")
-            PyQt6.QtWidgets.QMessageBox.critical(
+            QtWidgets.QMessageBox.critical(
                 self, "Fehler", "Kein Projektpfad gesetzt"
             )
             return
             
         # Select target location
         default_target = os.path.join(copy_dir, file_name)
-        copy_file_tuple = PyQt6.QtWidgets.QFileDialog.getSaveFileName(
+        copy_file_tuple = QtWidgets.QFileDialog.getSaveFileName(
             self, "Save file to project path", default_target, "*"
         )
         
@@ -298,14 +295,14 @@ class EditPage(PyQt6.QtWidgets.QWidget):
             
         except ValueError:
             logger.error(f"Error: Target file {copy_file} not in project path {copy_dir}")
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self, 
                 "Pfad-Fehler",
                 "Die Datei muss innerhalb des Projektverzeichnisses gespeichert werden."
             )
         except Exception as e:
             logger.error(f"Error during file upload: {e}")
-            PyQt6.QtWidgets.QMessageBox.critical(
+            QtWidgets.QMessageBox.critical(
                 self, "Fehler", f"Fehler beim Datei-Upload: {e}"
             )
 
@@ -313,22 +310,22 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         """Open AsciiDoc syntax reference in browser."""
         logger.info("Info clicked")
         
-        url = PyQt6.QtCore.QUrl(
+        url = QtCore.QUrl(
             "https://docs.asciidoctor.org/asciidoc/latest/syntax-quick-reference/"
         )
         
-        reply = PyQt6.QtWidgets.QMessageBox.question(
+        reply = QtWidgets.QMessageBox.question(
             self, 
             "Syntax Information",
             f"Open AsciiDoc Quick Reference {url.toString()}",
-            PyQt6.QtWidgets.QMessageBox.StandardButton.Yes | 
-            PyQt6.QtWidgets.QMessageBox.StandardButton.No,
-            PyQt6.QtWidgets.QMessageBox.StandardButton.No
+            QtWidgets.QMessageBox.StandardButton.Yes | 
+            QtWidgets.QMessageBox.StandardButton.No,
+            QtWidgets.QMessageBox.StandardButton.No
         )
         
-        if reply == PyQt6.QtWidgets.QMessageBox.StandardButton.Yes:
+        if reply == QtWidgets.QMessageBox.StandardButton.Yes:
             logger.debug("Opening link in external browser")
-            PyQt6.QtGui.QDesktopServices.openUrl(url)
+            QtGui.QDesktopServices.openUrl(url)
 
     def on_text_changed(self) -> None:
         """Called when text is modified."""
@@ -342,7 +339,7 @@ class EditPage(PyQt6.QtWidgets.QWidget):
             
         if not self.project_data or not self.file_name:
             logger.error("Cannot save: missing project data or filename")
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self, "Fehler", "Keine Projektdaten oder Dateiname vorhanden"
             )
             return
@@ -361,7 +358,7 @@ class EditPage(PyQt6.QtWidgets.QWidget):
             logger.debug("AsciiDoc syntax validation successful")
         except Exception as e:
             logger.error(f"AsciiDoc syntax error: {e}")
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self, 
                 "AsciiDoc Fehler",
                 f"Fehler in der AsciiDoc-Syntax:\n\n{e}"
@@ -375,7 +372,7 @@ class EditPage(PyQt6.QtWidgets.QWidget):
             logger.info(f"File saved: {text_file_path}")
         except Exception as e:
             logger.error(f"Error writing file: {e}")
-            PyQt6.QtWidgets.QMessageBox.critical(
+            QtWidgets.QMessageBox.critical(
                 self, "Fehler", f"Fehler beim Speichern:\n\n{e}"
             )
             return
@@ -445,18 +442,6 @@ class EditPage(PyQt6.QtWidgets.QWidget):
             with path.open("r", encoding="latin-1", errors="replace") as f:
                 return f.read()
 
-    def _safe_disconnect_text_signal(self) -> None:
-        """Disconnect textChanged signal safely."""
-        try:
-            self.text_field.textChanged.disconnect(self.on_text_changed)
-        except TypeError:
-            pass  # Already disconnected
-
-    def _safe_connect_text_signal(self) -> None:
-        """Connect textChanged signal without risk of double-connecting."""
-        self._safe_disconnect_text_signal()
-        self.text_field.textChanged.connect(self.on_text_changed)
-
     def on_images_dropped(self, file_paths: List[str]) -> None:
         """
         Copy dropped images into the project and link them.
@@ -465,7 +450,7 @@ class EditPage(PyQt6.QtWidgets.QWidget):
             file_paths: Local paths of the images
         """
         if not self.project_data or not self.file_name:
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self,
                 "Fehler",
                 "Kein Projekt geladen. Bitte erst ein Dokument öffnen."
@@ -477,7 +462,7 @@ class EditPage(PyQt6.QtWidgets.QWidget):
                 self._handle_image_drop(file_path)
             except Exception as e:
                 logger.error(f"Error handling dropped image: {e}")
-                PyQt6.QtWidgets.QMessageBox.critical(
+                QtWidgets.QMessageBox.critical(
                     self,
                     "Fehler",
                     f"Fehler beim Verarbeiten des Bildes:\n{e}"
@@ -507,7 +492,7 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         suggested_target = current_file_dir / file_name
         
         # Show save dialog
-        target_file_tuple = PyQt6.QtWidgets.QFileDialog.getSaveFileName(
+        target_file_tuple = QtWidgets.QFileDialog.getSaveFileName(
             self,
             "Bild speichern",
             str(suggested_target),
@@ -558,7 +543,7 @@ class EditPage(PyQt6.QtWidgets.QWidget):
             
         except ValueError:
             logger.error(f"Target path {target_file_path} outside project")
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self,
                 "Pfad-Fehler",
                 "Das Bild muss innerhalb des Projektverzeichnisses gespeichert werden."
@@ -581,9 +566,6 @@ class EditPage(PyQt6.QtWidgets.QWidget):
 
         logger.info(f"Loading file content from {file_path}")
 
-        # Disconnect textChanged to avoid setting changed=True while loading
-        self._safe_disconnect_text_signal()
-
         try:
             text = self._read_file_safely(file_path)
             self.text_field.setPlainText(text)
@@ -594,12 +576,11 @@ class EditPage(PyQt6.QtWidgets.QWidget):
             self.text_field.setPlainText(error_text)
 
         finally:
-            # Reset state and reconnect signals
+            # Loading triggers textChanged, but is not a change by the user
             self.changed = False
             self.text_field.setFocus()
-            self._safe_connect_text_signal()
 
-    def closeEvent(self, event: PyQt6.QtGui.QCloseEvent) -> None:
+    def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         """
         Handle window close event.
         
@@ -614,35 +595,35 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         
         # Check for unsaved changes
         if self.changed:
-            msg_box = PyQt6.QtWidgets.QMessageBox(self)
+            msg_box = QtWidgets.QMessageBox(self)
             msg_box.setText("Möchten Sie die Änderungen speichern?")
 
             yes_btn = msg_box.addButton(
-                PyQt6.QtWidgets.QMessageBox.StandardButton.Yes
+                QtWidgets.QMessageBox.StandardButton.Yes
             )
             yes_btn.setText("Speichern")
             
             no_btn = msg_box.addButton(
-                PyQt6.QtWidgets.QMessageBox.StandardButton.No
+                QtWidgets.QMessageBox.StandardButton.No
             )
             no_btn.setText("Nicht speichern")
 
             cancel_btn = msg_box.addButton(
-                PyQt6.QtWidgets.QMessageBox.StandardButton.Cancel
+                QtWidgets.QMessageBox.StandardButton.Cancel
             )
             cancel_btn.setText("Abbrechen")
 
             msg_box.setDefaultButton(yes_btn)
 
             ret = msg_box.exec()
-            if ret == PyQt6.QtWidgets.QMessageBox.StandardButton.Yes:
+            if ret == QtWidgets.QMessageBox.StandardButton.Yes:
                 logger.info("Close window - saving changes")
                 self.on_save_changes()
                 if self.changed:
                     # Saving failed, keep the text instead of losing it
                     event.ignore()
                     return
-            elif ret == PyQt6.QtWidgets.QMessageBox.StandardButton.No:
+            elif ret == QtWidgets.QMessageBox.StandardButton.No:
                 logger.info("Close window - changes not saved")
                 self.changed = False
             else:
@@ -655,7 +636,7 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.DEBUG)
     logger.info("Testing EditPage...")
 
-    app = PyQt6.QtWidgets.QApplication(sys.argv)
+    app = QtWidgets.QApplication(sys.argv)
     
     test_project_data = {
         "path": "/tmp/test_notebook",

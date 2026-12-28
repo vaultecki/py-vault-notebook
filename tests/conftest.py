@@ -10,14 +10,12 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import git
 import pytest
-import PyQt6.QtCore
-import PyQt6.QtWebEngineWidgets  # must be imported before QApplication exists
-import PyQt6.QtWidgets
+from PySide6 import QtCore, QtWebEngineWidgets, QtWidgets  # WebEngine must be imported before QApplication exists
 
 
 @pytest.fixture(scope="session")
 def app():
-    yield PyQt6.QtWidgets.QApplication.instance() or PyQt6.QtWidgets.QApplication(["test"])
+    yield QtWidgets.QApplication.instance() or QtWidgets.QApplication(["test"])
 
 
 @pytest.fixture(autouse=True)
@@ -39,13 +37,13 @@ def isolated_home(tmp_path, monkeypatch):
 
 def wait_until(condition, timeout_ms=8000):
     """Spin the event loop until condition() is truthy."""
-    timer = PyQt6.QtCore.QElapsedTimer()
+    timer = QtCore.QElapsedTimer()
     timer.start()
     while timer.elapsed() < timeout_ms:
         if condition():
             return True
-        loop = PyQt6.QtCore.QEventLoop()
-        PyQt6.QtCore.QTimer.singleShot(20, loop.quit)
+        loop = QtCore.QEventLoop()
+        QtCore.QTimer.singleShot(20, loop.quit)
         loop.exec()
     return False
 

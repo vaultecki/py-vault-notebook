@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- PySide6 (LGPL) replaces PyQt6. Run `pip install -r requirements.txt` after updating
+
 ### Added
 - Git dialog: manage remotes, set user name and email per project
 - File history with content and diff

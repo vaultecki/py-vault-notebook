@@ -9,7 +9,7 @@ import logging
 import pathlib
 import shutil
 from typing import Dict, List, Optional
-import PyQt6.QtCore
+from PySide6 import QtCore
 
 logger = logging.getLogger(__name__)
 
@@ -39,19 +39,19 @@ def _refspec(repo: git.Repo, remote: git.Remote) -> Optional[str]:
     return branch.name
 
 
-class GitWorker(PyQt6.QtCore.QObject):
+class GitWorker(QtCore.QObject):
     """
     Worker that runs in a separate thread for slow Git network operations.
     """
     # Signals for results
-    push_finished = PyQt6.QtCore.pyqtSignal()
-    push_failed = PyQt6.QtCore.pyqtSignal(str)
-    pull_finished = PyQt6.QtCore.pyqtSignal()
-    pull_failed = PyQt6.QtCore.pyqtSignal(str)
+    push_finished = QtCore.Signal()
+    push_failed = QtCore.Signal(str)
+    pull_finished = QtCore.Signal()
+    pull_failed = QtCore.Signal(str)
     # A single remote could not be synchronised (user readable message)
-    remote_failed = PyQt6.QtCore.pyqtSignal(str)
+    remote_failed = QtCore.Signal(str)
 
-    @PyQt6.QtCore.pyqtSlot(str)
+    @QtCore.Slot(str)
     def do_pull(self, project_path: str) -> None:
         """
         Executes 'git pull' for all remotes.
@@ -103,7 +103,7 @@ class GitWorker(PyQt6.QtCore.QObject):
             repo.git.rebase("--abort")
         logger.warning("Pull caused conflicts and was rolled back")
 
-    @PyQt6.QtCore.pyqtSlot(str)
+    @QtCore.Slot(str)
     def do_push(self, project_path: str) -> None:
         """
         Executes 'git push' for all remotes.
@@ -132,7 +132,7 @@ class GitWorker(PyQt6.QtCore.QObject):
             self.push_failed.emit(str(e))
 
 
-class NoteGit(PyQt6.QtCore.QObject):
+class NoteGit(QtCore.QObject):
     """
     Main Git wrapper class with thread-safe operations.
     
@@ -142,9 +142,9 @@ class NoteGit(PyQt6.QtCore.QObject):
         sync_failed: A remote could not be synchronised (str: message)
     """
     # Signals to trigger worker in other thread
-    trigger_push = PyQt6.QtCore.pyqtSignal(str)
-    trigger_pull = PyQt6.QtCore.pyqtSignal(str)
-    sync_failed = PyQt6.QtCore.pyqtSignal(str)
+    trigger_push = QtCore.Signal(str)
+    trigger_pull = QtCore.Signal(str)
+    sync_failed = QtCore.Signal(str)
 
     def __init__(self, project_path: str):
         """
@@ -174,7 +174,7 @@ class NoteGit(PyQt6.QtCore.QObject):
             raise ImportError(f"Failed to initialize git repository at {project_path}")
 
         # Setup worker thread
-        self.git_thread = PyQt6.QtCore.QThread()
+        self.git_thread = QtCore.QThread()
         self.git_worker = GitWorker()
         self.git_worker.moveToThread(self.git_thread)
 

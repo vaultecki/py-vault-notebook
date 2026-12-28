@@ -1,6 +1,6 @@
 # VaultNotebook - Python Notebook Application
 
-A local documentation wiki built with Python, PyQt6, AsciiDoc, and Git.
+A local documentation wiki built with Python, PySide6, AsciiDoc, and Git.
 
 ## Features
 
@@ -18,8 +18,7 @@ See `requirements.txt`:
 ```
 asciidoc~=10.2.1
 GitPython~=3.1.43
-PyQt6~=6.8.0
-PyQt6-WebEngine~=6.8.0
+PySide6~=6.12.1
 jaro-winkler~=2.0.3
 ```
 
@@ -119,7 +118,7 @@ exist, a link relative to the project root works as well.
 
 ### Design Patterns
 
-- **Signal/Slot Pattern** - PyQt signals for communication between components
+- **Signal/Slot Pattern** - Qt signals for communication between components
 - **Worker Thread Pattern** - Git operations run in background thread
 - **Caching** - Search index caches file contents for performance
 - **Safe Cleanup** - Proper resource management on application exit
@@ -212,7 +211,7 @@ Follow PEP 8 guidelines. Use type hints where appropriate.
 ## Credits
 
 Built with:
-- [PyQt6](https://www.riverbankcomputing.com/software/pyqt/)
+- [PySide6](https://doc.qt.io/qtforpython-6/)
 - [AsciiDoc](https://asciidoc.org/)
 - [GitPython](https://gitpython.readthedocs.io/)
 

@@ -5,11 +5,10 @@
 Document browser dialog for selecting internal documents to link.
 """
 from typing import List, Optional
-import PyQt6.QtWidgets
-import PyQt6.QtCore
+from PySide6 import QtWidgets
 
 
-class DocBrowserDialog(PyQt6.QtWidgets.QDialog):
+class DocBrowserDialog(QtWidgets.QDialog):
     """
     Dialog that displays a searchable list of files
     and returns the user's selection.
@@ -31,21 +30,21 @@ class DocBrowserDialog(PyQt6.QtWidgets.QDialog):
         self.selected_file: Optional[str] = None
 
         # UI Elements
-        self.search_bar = PyQt6.QtWidgets.QLineEdit()
+        self.search_bar = QtWidgets.QLineEdit()
         self.search_bar.setPlaceholderText("Filter by filename...")
 
-        self.list_widget = PyQt6.QtWidgets.QListWidget()
+        self.list_widget = QtWidgets.QListWidget()
         self.list_widget.addItems(self.all_files)
 
-        self.insert_button = PyQt6.QtWidgets.QPushButton("Insert Link")
-        self.cancel_button = PyQt6.QtWidgets.QPushButton("Cancel")
+        self.insert_button = QtWidgets.QPushButton("Insert Link")
+        self.cancel_button = QtWidgets.QPushButton("Cancel")
 
         # Layout
-        main_layout = PyQt6.QtWidgets.QVBoxLayout(self)
+        main_layout = QtWidgets.QVBoxLayout(self)
         main_layout.addWidget(self.search_bar)
         main_layout.addWidget(self.list_widget)
 
-        button_layout = PyQt6.QtWidgets.QHBoxLayout()
+        button_layout = QtWidgets.QHBoxLayout()
         button_layout.addStretch()
         button_layout.addWidget(self.cancel_button)
         button_layout.addWidget(self.insert_button)
@@ -110,6 +109,6 @@ class DocBrowserDialog(PyQt6.QtWidgets.QDialog):
         dialog = DocBrowserDialog(file_list, parent)
         result = dialog.exec()  # .exec() is modal (blocking)
 
-        if result == PyQt6.QtWidgets.QDialog.DialogCode.Accepted:
+        if result == QtWidgets.QDialog.DialogCode.Accepted:
             return dialog.selected_file
         return None

@@ -15,12 +15,7 @@ import sys
 import time
 from typing import Optional, Dict
 
-import PyQt6
-import PyQt6.QtCore
-import PyQt6.QtGui
-import PyQt6.QtWidgets
-import PyQt6.QtWebEngineCore
-import PyQt6.QtWebEngineWidgets
+from PySide6 import QtCore, QtGui, QtWebEngineCore, QtWebEngineWidgets, QtWidgets
 
 import editpage
 import notegit
@@ -33,7 +28,7 @@ import graphview
 logger = logging.getLogger(__name__)
 
 
-class NotebookPage(PyQt6.QtWebEngineCore.QWebEnginePage):
+class NotebookPage(QtWebEngineCore.QWebEnginePage):
     """
     Custom WebEnginePage to customize link navigation handling.
 
@@ -41,13 +36,13 @@ class NotebookPage(PyQt6.QtWebEngineCore.QWebEnginePage):
         nav_link_clicked_internal_signal: Emitted for internal file links
         nav_link_clicked_external_signal: Emitted for external URLs
     """
-    nav_link_clicked_internal_signal = PyQt6.QtCore.pyqtSignal(PyQt6.QtCore.QUrl)
-    nav_link_clicked_external_signal = PyQt6.QtCore.pyqtSignal(PyQt6.QtCore.QUrl)
+    nav_link_clicked_internal_signal = QtCore.Signal(QtCore.QUrl)
+    nav_link_clicked_external_signal = QtCore.Signal(QtCore.QUrl)
 
     def acceptNavigationRequest(
             self,
-            url: PyQt6.QtCore.QUrl,
-            _type: PyQt6.QtWebEngineCore.QWebEnginePage.NavigationType,
+            url: QtCore.QUrl,
+            _type: QtWebEngineCore.QWebEnginePage.NavigationType,
             isMainFrame: bool
     ) -> bool:
         """
@@ -61,14 +56,14 @@ class NotebookPage(PyQt6.QtWebEngineCore.QWebEnginePage):
         Returns:
             True to allow navigation, False to block it
         """
-        if _type == PyQt6.QtWebEngineCore.QWebEnginePage.NavigationType.NavigationTypeLinkClicked:
+        if _type == QtWebEngineCore.QWebEnginePage.NavigationType.NavigationTypeLinkClicked:
             logger.debug(f"URL clicked: {url.toString()}")
 
             if not url.isValid() or url.isEmpty():
                 logger.warning("Invalid URL")
                 return False
 
-            no_fragment = PyQt6.QtCore.QUrl.UrlFormattingOption.RemoveFragment
+            no_fragment = QtCore.QUrl.UrlFormattingOption.RemoveFragment
             if url.hasFragment() and url.matches(self.url(), no_fragment):
                 return True  # Jump within the current page
 
@@ -84,7 +79,7 @@ class NotebookPage(PyQt6.QtWebEngineCore.QWebEnginePage):
         return super().acceptNavigationRequest(url, _type, isMainFrame)
 
 
-class Notebook(PyQt6.QtWidgets.QMainWindow):
+class Notebook(QtWidgets.QMainWindow):
     """
     Main notebook application window.
     Manages projects, files, and provides AsciiDoc viewing and editing.
@@ -101,9 +96,9 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         self.repo: Optional[notegit.NoteGit] = None
 
         # Initialize UI elements
-        self.project_drop_down = PyQt6.QtWidgets.QComboBox()
-        self.search_box = PyQt6.QtWidgets.QComboBox()
-        self.breadcrumb = PyQt6.QtWidgets.QLabel()
+        self.project_drop_down = QtWidgets.QComboBox()
+        self.search_box = QtWidgets.QComboBox()
+        self.breadcrumb = QtWidgets.QLabel()
         self.breadcrumb.linkActivated.connect(self.on_breadcrumb_clicked)
         self.setWindowTitle('Notebook')
 
@@ -111,11 +106,11 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         self.read_config()
 
         # Initialize web view
-        self.web_engine_view = PyQt6.QtWebEngineWidgets.QWebEngineView()
+        self.web_engine_view = QtWebEngineWidgets.QWebEngineView()
         self.web_page = NotebookPage(self)
         # Queued: starting a navigation or a dialog from within
         # acceptNavigationRequest crashes newer Qt WebEngine versions
-        queued = PyQt6.QtCore.Qt.ConnectionType.QueuedConnection
+        queued = QtCore.Qt.ConnectionType.QueuedConnection
         self.web_page.nav_link_clicked_internal_signal.connect(self.on_internal_url, queued)
         self.web_page.nav_link_clicked_external_signal.connect(self.on_external_url, queued)
         self.web_engine_view.setPage(self.web_page)
@@ -144,14 +139,14 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             projects = self.data.setdefault("projects", {})
 
             if not projects:
-                result = PyQt6.QtWidgets.QMessageBox.question(
+                result = QtWidgets.QMessageBox.question(
                     self,
                     "Kein Projekt",
                     "Kein Projekt gefunden. Möchten Sie ein neues Projekt erstellen?",
-                    PyQt6.QtWidgets.QMessageBox.StandardButton.Yes |
-                    PyQt6.QtWidgets.QMessageBox.StandardButton.No
+                    QtWidgets.QMessageBox.StandardButton.Yes |
+                    QtWidgets.QMessageBox.StandardButton.No
                 )
-                if result != PyQt6.QtWidgets.QMessageBox.StandardButton.Yes:
+                if result != QtWidgets.QMessageBox.StandardButton.Yes:
                     logger.error("No projects available, exiting")
                     sys.exit(1)
                 self.create_new_project()
@@ -170,7 +165,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
                 return
             except Exception as e:
                 logger.error(f"Failed to initialize repository: {e}")
-                PyQt6.QtWidgets.QMessageBox.critical(
+                QtWidgets.QMessageBox.critical(
                     self,
                     "Fehler",
                     f"Projekt {project_name} konnte nicht geladen werden:\n{e}\n\n"
@@ -203,7 +198,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
 
     def _select_project(self, project_name: str) -> None:
         """Select a project in the drop down without triggering a reload."""
-        blocker = PyQt6.QtCore.QSignalBlocker(self.project_drop_down)
+        blocker = QtCore.QSignalBlocker(self.project_drop_down)
         if self.project_drop_down.findText(project_name) < 0:
             self.project_drop_down.addItem(project_name)
         self.project_drop_down.setCurrentText(project_name)
@@ -211,7 +206,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
 
     def _remove_from_drop_down(self, project_name: str) -> None:
         """Remove a project from the drop down without triggering a reload."""
-        blocker = PyQt6.QtCore.QSignalBlocker(self.project_drop_down)
+        blocker = QtCore.QSignalBlocker(self.project_drop_down)
         self.project_drop_down.removeItem(self.project_drop_down.findText(project_name))
         blocker.unblock()
 
@@ -225,25 +220,25 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         self.edit_page_window.show_commits_requested.connect(self.on_show_commits)
         self.edit_page_window.show_history_requested.connect(self.on_show_file_history)
 
-    def on_external_url(self, url: PyQt6.QtCore.QUrl) -> None:
+    def on_external_url(self, url: QtCore.QUrl) -> None:
         """
         Handle external URL click with user confirmation.
 
         Args:
             url: External URL to open
         """
-        reply = PyQt6.QtWidgets.QMessageBox.question(
+        reply = QtWidgets.QMessageBox.question(
             self,
             "Proceed",
             f"Are you sure you want to open the URL '{url.toString()}' in an external browser?",
-            PyQt6.QtWidgets.QMessageBox.StandardButton.Yes |
-            PyQt6.QtWidgets.QMessageBox.StandardButton.No,
-            PyQt6.QtWidgets.QMessageBox.StandardButton.No
+            QtWidgets.QMessageBox.StandardButton.Yes |
+            QtWidgets.QMessageBox.StandardButton.No,
+            QtWidgets.QMessageBox.StandardButton.No
         )
 
-        if reply == PyQt6.QtWidgets.QMessageBox.StandardButton.Yes:
+        if reply == QtWidgets.QMessageBox.StandardButton.Yes:
             logger.debug(f"Opening link {url.toString()} in external browser")
-            PyQt6.QtGui.QDesktopServices.openUrl(url)
+            QtGui.QDesktopServices.openUrl(url)
 
     def open_editor_window(
             self,
@@ -278,7 +273,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
 
         except Exception as e:
             logger.error(f"Failed to load document into editor: {e}")
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self,
                 "Fehler",
                 f"Konnte Editor nicht laden:\n{e}"
@@ -333,7 +328,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         """Create or add a new project."""
         logger.debug("Creating new project")
 
-        project_path_str = PyQt6.QtWidgets.QFileDialog.getExistingDirectory(
+        project_path_str = QtWidgets.QFileDialog.getExistingDirectory(
             self, "Select Directory"
         )
 
@@ -346,7 +341,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
 
         # Check if project already exists
         if self.data.get("projects", {}).get(project_name, False):
-            PyQt6.QtWidgets.QMessageBox.information(
+            QtWidgets.QMessageBox.information(
                 self,
                 "Add Project",
                 "Das Projekt ist bereits in der Liste"
@@ -373,7 +368,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
                 logger.info(f"New index file created: {filepath}")
             except IOError as e:
                 logger.error(f"Could not write index file {filepath}: {e}")
-                PyQt6.QtWidgets.QMessageBox.critical(
+                QtWidgets.QMessageBox.critical(
                     self,
                     "Fehler",
                     f"Konnte Index-Datei nicht erstellen:\n{e}"
@@ -405,7 +400,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             self.repo.add_file(index_file)
         except Exception as e:
             logger.error(f"Failed to initialize git: {e}")
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self,
                 "Warnung",
                 f"Git-Repository konnte nicht initialisiert werden:\n{e}"
@@ -430,7 +425,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             self._open_repository(project_path)
         except Exception as e:
             logger.error(f"Failed to load project: {e}")
-            PyQt6.QtWidgets.QMessageBox.critical(
+            QtWidgets.QMessageBox.critical(
                 self,
                 "Fehler",
                 f"Projekt konnte nicht geladen werden:\n{e}"
@@ -441,9 +436,9 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
 
     def init_ui(self) -> None:
         """Initialize the user interface."""
-        vbox = PyQt6.QtWidgets.QVBoxLayout()
-        hbox = PyQt6.QtWidgets.QHBoxLayout()
-        hbox2 = PyQt6.QtWidgets.QHBoxLayout()
+        vbox = QtWidgets.QVBoxLayout()
+        hbox = QtWidgets.QHBoxLayout()
+        hbox2 = QtWidgets.QHBoxLayout()
 
         # Project dropdown
         self.project_drop_down.setMinimumWidth(130)
@@ -462,55 +457,55 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
 
         # Search box
         self.search_box.setEditable(True)
-        self.search_box.setInsertPolicy(PyQt6.QtWidgets.QComboBox.InsertPolicy.NoInsert)
+        self.search_box.setInsertPolicy(QtWidgets.QComboBox.InsertPolicy.NoInsert)
         hbox.addWidget(self.search_box)
         self.search_box.currentTextChanged.connect(self.on_search_local)
 
         # Search button
-        search_button = PyQt6.QtWidgets.QPushButton("🔎")
+        search_button = QtWidgets.QPushButton("🔎")
         hbox.addWidget(search_button)
         search_button.clicked.connect(self.on_click_search)
 
         # Commits button
-        open_git_button = PyQt6.QtWidgets.QPushButton("Commits")
+        open_git_button = QtWidgets.QPushButton("Commits")
         hbox.addWidget(open_git_button)
         open_git_button.clicked.connect(self.on_show_commits)
         
         # Git config button
-        git_config_button = PyQt6.QtWidgets.QPushButton("⚙️")
+        git_config_button = QtWidgets.QPushButton("⚙️")
         git_config_button.setToolTip("Git Konfiguration - Remotes und Benutzer")
         hbox.addWidget(git_config_button)
         git_config_button.clicked.connect(self.on_show_git_config)
         
         # Special page button
-        special_button = PyQt6.QtWidgets.QPushButton("🔧")
+        special_button = QtWidgets.QPushButton("🔧")
         special_button.setToolTip("Wiki Wartung - Verwaiste und gewünschte Seiten")
         hbox.addWidget(special_button)
         special_button.clicked.connect(self.on_show_special_page)
         
         # Graph view button
-        graph_button = PyQt6.QtWidgets.QPushButton("📊")
+        graph_button = QtWidgets.QPushButton("📊")
         graph_button.setToolTip("Graph-Ansicht - Wiki-Struktur visualisieren")
         hbox.addWidget(graph_button)
         graph_button.clicked.connect(self.on_show_graph_view)
 
         # Add/New project button
-        add_project_button = PyQt6.QtWidgets.QPushButton('Add/ New Project', self)
+        add_project_button = QtWidgets.QPushButton('Add/ New Project', self)
         hbox2.addWidget(add_project_button)
         add_project_button.clicked.connect(self.create_new_project)
 
         # Export button
-        export_button = PyQt6.QtWidgets.QPushButton("Export", self)
+        export_button = QtWidgets.QPushButton("Export", self)
         hbox2.addWidget(export_button)
         export_button.clicked.connect(self.on_export_pdf)
 
         # Edit button
-        edit_page_button = PyQt6.QtWidgets.QPushButton("Edit Page", self)
+        edit_page_button = QtWidgets.QPushButton("Edit Page", self)
         hbox2.addWidget(edit_page_button)
         edit_page_button.clicked.connect(self.on_click_edit_page)
 
         # Back button
-        page_back_btn = PyQt6.QtWidgets.QPushButton("Back", self)
+        page_back_btn = QtWidgets.QPushButton("Back", self)
         hbox2.addWidget(page_back_btn)
         page_back_btn.clicked.connect(self.on_back_btn)
 
@@ -520,7 +515,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         vbox.addWidget(self.breadcrumb)
         vbox.addWidget(self.web_engine_view)
 
-        main_widget = PyQt6.QtWidgets.QWidget()
+        main_widget = QtWidgets.QWidget()
         main_widget.setLayout(vbox)
         self.setCentralWidget(main_widget)
 
@@ -540,7 +535,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             return
 
         if not self.repo:
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self, "Fehler", "Kein Repository geladen"
             )
             return
@@ -549,7 +544,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             log_text = self.repo.get_commit_log()
         except Exception as e:
             logger.error(f"Could not get git log: {e}")
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self,
                 "Fehler",
                 f"Git-Log konnte nicht abgerufen werden:\n{e}"
@@ -566,7 +561,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         """Forget the commit browser after it was closed."""
         self.commit_browser = None
 
-    def _dialog_parent(self) -> PyQt6.QtWidgets.QWidget:
+    def _dialog_parent(self) -> QtWidgets.QWidget:
         """The editor is modal, dialogs opened from it must be its children."""
         if self.edit_page_window.isVisible():
             return self.edit_page_window
@@ -577,7 +572,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         logger.info("Showing Git configuration dialog")
         
         if not self.repo:
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self, "Fehler", "Kein Repository geladen"
             )
             return
@@ -587,7 +582,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             dialog.exec()
         except Exception as e:
             logger.error(f"Error opening Git config dialog: {e}")
-            PyQt6.QtWidgets.QMessageBox.critical(
+            QtWidgets.QMessageBox.critical(
                 self,
                 "Fehler",
                 f"Git-Konfiguration konnte nicht geöffnet werden:\n{e}"
@@ -603,7 +598,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         logger.info(f"Showing file history for: {file_name}")
         
         if not self.repo:
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self, "Fehler", "Kein Repository geladen"
             )
             return
@@ -615,7 +610,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             dialog.exec()
         except Exception as e:
             logger.error(f"Error opening history viewer: {e}")
-            PyQt6.QtWidgets.QMessageBox.critical(
+            QtWidgets.QMessageBox.critical(
                 self,
                 "Fehler",
                 f"Versionshistorie konnte nicht geöffnet werden:\n{e}"
@@ -626,7 +621,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         logger.info("Generating special maintenance page")
         
         if not self.repo:
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self, "Fehler", "Kein Repository geladen"
             )
             return
@@ -649,14 +644,14 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             html_text = notehelper.text_2_html(special_content)
             
             # Display in web view
-            base_url = PyQt6.QtCore.QUrl.fromLocalFile(project_path + os.path.sep)
+            base_url = QtCore.QUrl.fromLocalFile(project_path + os.path.sep)
             self.web_page.setHtml(html_text, base_url)
             
             logger.info("Special page generated successfully")
             
         except Exception as e:
             logger.error(f"Error generating special page: {e}")
-            PyQt6.QtWidgets.QMessageBox.critical(
+            QtWidgets.QMessageBox.critical(
                 self, 
                 "Fehler", 
                 f"Spezialseite konnte nicht generiert werden:\n{e}"
@@ -667,7 +662,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         logger.info("Generating graph visualization")
         
         if not self.repo:
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self, "Fehler", "Kein Repository geladen"
             )
             return
@@ -687,14 +682,14 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             graph_html = graphview.generate_graph_html(file_list, project_path)
             
             # Display in web view
-            base_url = PyQt6.QtCore.QUrl.fromLocalFile(project_path + os.path.sep)
+            base_url = QtCore.QUrl.fromLocalFile(project_path + os.path.sep)
             self.web_page.setHtml(graph_html, base_url)
             
             logger.info("Graph view generated successfully")
             
         except Exception as e:
             logger.error(f"Error generating graph view: {e}")
-            PyQt6.QtWidgets.QMessageBox.critical(
+            QtWidgets.QMessageBox.critical(
                 self, 
                 "Fehler", 
                 f"Graph-Ansicht konnte nicht generiert werden:\n{e}"
@@ -724,7 +719,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             logger.warning("No repository initialized")
             return
 
-        base_url = PyQt6.QtCore.QUrl.fromLocalFile(project_path + os.path.sep)
+        base_url = QtCore.QUrl.fromLocalFile(project_path + os.path.sep)
 
         # Add to search history
         if self.search_box.findText(search_text) < 0:
@@ -738,7 +733,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             self.web_page.setHtml(html_text, base_url)
         except Exception as e:
             logger.error(f"Search error: {e}")
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self, "Fehler", f"Suchfehler:\n{e}"
             )
 
@@ -769,7 +764,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         full_file_path = os.path.normpath(full_file_path)
         # Links are relative to the document. The URL also tells on_url_changed
         # which file is shown.
-        base_url = PyQt6.QtCore.QUrl.fromLocalFile(full_file_path)
+        base_url = QtCore.QUrl.fromLocalFile(full_file_path)
 
         # Security check: ensure file is within project
         try:
@@ -778,7 +773,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             full_file_path_resolved.relative_to(project_path_resolved)
         except ValueError:
             logger.error(f"Security: File {full_file_path} outside project path")
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self,
                 "Sicherheitsfehler",
                 "Die Datei liegt außerhalb des Projektverzeichnisses"
@@ -791,14 +786,14 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         if file_extension in ["htm", "html", "txt", "md", "jpg", "png", "jpeg", "gif", "svg", "bmp"]:
             logger.info(f"Opening file in webview: {full_file_path}")
             self.web_page.load(
-                PyQt6.QtCore.QUrl(pathlib.Path(full_file_path).absolute().as_uri())
+                QtCore.QUrl(pathlib.Path(full_file_path).absolute().as_uri())
             )
             return
 
         if file_extension in ["pdf", "ppt", "doc", "docx"]:
             logger.info(f"Opening file externally: {full_file_path}")
             self.on_external_url(
-                PyQt6.QtCore.QUrl(pathlib.Path(full_file_path).absolute().as_uri())
+                QtCore.QUrl(pathlib.Path(full_file_path).absolute().as_uri())
             )
             return
 
@@ -823,13 +818,13 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
                         self.repo.add_file(file_name)
                 except IOError as e:
                     logger.error(f"Problem writing new file {full_file_path}: {e}")
-                    PyQt6.QtWidgets.QMessageBox.critical(
+                    QtWidgets.QMessageBox.critical(
                         self, "Fehler", f"Datei konnte nicht erstellt werden:\n{e}"
                     )
                     return
             except Exception as e:
                 logger.error(f"Error reading file {full_file_path}: {e}")
-                PyQt6.QtWidgets.QMessageBox.critical(
+                QtWidgets.QMessageBox.critical(
                     self, "Fehler", f"Datei konnte nicht gelesen werden:\n{e}"
                 )
                 return
@@ -877,7 +872,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
 
         if not self.current_file_name:
             logger.warning("No file currently loaded to edit")
-            PyQt6.QtWidgets.QMessageBox.warning(
+            QtWidgets.QMessageBox.warning(
                 self, "Fehler", "Keine Datei zum Bearbeiten geladen"
             )
             return
@@ -890,7 +885,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             self.open_editor_window(project, project_name, file_name)
         else:
             logger.warning(f"Cannot edit file type: {file_extension}")
-            PyQt6.QtWidgets.QMessageBox.information(
+            QtWidgets.QMessageBox.information(
                 self,
                 "Hinweis",
                 f"Dateityp '{file_extension}' kann nicht bearbeitet werden"
@@ -916,7 +911,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         logger.info(f"Updating project data for {project_name}")
         self.data.get("projects", {}).update({project_name: project_data})
 
-    def on_internal_url(self, url: PyQt6.QtCore.QUrl) -> None:
+    def on_internal_url(self, url: QtCore.QUrl) -> None:
         """
         Handle internal file URL click.
 
@@ -943,7 +938,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
                 relative_path = url_path.relative_to(project_path)
             except ValueError:
                 logger.error(f"Security: Path {url_path} outside project {project_path}")
-                PyQt6.QtWidgets.QMessageBox.warning(
+                QtWidgets.QMessageBox.warning(
                     self,
                     "Sicherheitsfehler",
                     "Die Datei liegt außerhalb des Projektverzeichnisses"
@@ -977,7 +972,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
                 # Ask user if they want to create the file with template selection
                 dialog = NewFileDialog(file_name, self)
                 
-                if dialog.exec() == PyQt6.QtWidgets.QDialog.DialogCode.Accepted:
+                if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
                     template_name = dialog.get_selected_template()
                     
                     # Create the new file
@@ -1001,7 +996,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
                         
                     except Exception as e:
                         logger.error(f"Failed to create file: {e}")
-                        PyQt6.QtWidgets.QMessageBox.critical(
+                        QtWidgets.QMessageBox.critical(
                             self, 
                             "Fehler", 
                             f"Datei konnte nicht erstellt werden:\n{e}"
@@ -1016,7 +1011,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
 
         except Exception as e:
             logger.error(f"Error in on_internal_url: {e}")
-            PyQt6.QtWidgets.QMessageBox.critical(
+            QtWidgets.QMessageBox.critical(
                 self, "Fehler", f"Fehler beim Öffnen der Datei:\n{e}"
             )
 
@@ -1024,10 +1019,10 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         """Navigate back in browser history."""
         logger.info("Back button clicked")
         self.web_page.triggerAction(
-            PyQt6.QtWebEngineCore.QWebEnginePage.WebAction.Back
+            QtWebEngineCore.QWebEnginePage.WebAction.Back
         )
 
-    def on_url_changed(self, url: PyQt6.QtCore.QUrl) -> None:
+    def on_url_changed(self, url: QtCore.QUrl) -> None:
         """
         Handle URL change events to keep track of current file.
         
@@ -1271,7 +1266,7 @@ Lösung:
         file_name = f"{date_str}_{current_page_name.stem}.pdf"
         default_pdf_path = export_dir / file_name
 
-        pdf_file_dialog = PyQt6.QtWidgets.QFileDialog.getSaveFileName(
+        pdf_file_dialog = QtWidgets.QFileDialog.getSaveFileName(
             self, "Save PDF file", str(default_pdf_path), "PDF (*.pdf)"
         )
 
@@ -1285,13 +1280,13 @@ Lösung:
                 logger.info(f"Page exported to {pdf_file_path_str}")
             except Exception as e:
                 logger.error(f"PDF export failed: {e}")
-                PyQt6.QtWidgets.QMessageBox.critical(
+                QtWidgets.QMessageBox.critical(
                     self, "Fehler", f"PDF-Export fehlgeschlagen:\n{e}"
                 )
         else:
             logger.warning("PDF export cancelled")
 
-    def closeEvent(self, event: PyQt6.QtGui.QCloseEvent) -> None:
+    def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         """
         Handle application close event.
 
@@ -1333,7 +1328,7 @@ Lösung:
             self.commit_browser.close()
 
 
-class NewFileDialog(PyQt6.QtWidgets.QDialog):
+class NewFileDialog(QtWidgets.QDialog):
     """Dialog for creating a new file with template selection."""
     
     def __init__(self, file_name: str, parent=None):
@@ -1348,19 +1343,19 @@ class NewFileDialog(PyQt6.QtWidgets.QDialog):
         self.setWindowTitle("Neue Datei anlegen")
         self.setMinimumWidth(500)
         
-        layout = PyQt6.QtWidgets.QVBoxLayout(self)
+        layout = QtWidgets.QVBoxLayout(self)
         
         # File info
-        info_label = PyQt6.QtWidgets.QLabel(f"Datei: <b>{file_name}</b>")
+        info_label = QtWidgets.QLabel(f"Datei: <b>{file_name}</b>")
         layout.addWidget(info_label)
         
-        layout.addWidget(PyQt6.QtWidgets.QLabel(""))  # Spacer
+        layout.addWidget(QtWidgets.QLabel(""))  # Spacer
         
         # Template selection
-        template_label = PyQt6.QtWidgets.QLabel("Template auswählen:")
+        template_label = QtWidgets.QLabel("Template auswählen:")
         layout.addWidget(template_label)
         
-        self.template_group = PyQt6.QtWidgets.QButtonGroup()
+        self.template_group = QtWidgets.QButtonGroup()
         
         templates = [
             ("empty", "Leer (nur Titel)", "Leere Seite mit Titel-Überschrift"),
@@ -1371,7 +1366,7 @@ class NewFileDialog(PyQt6.QtWidgets.QDialog):
         ]
         
         for i, (template_id, name, description) in enumerate(templates):
-            radio = PyQt6.QtWidgets.QRadioButton(name)
+            radio = QtWidgets.QRadioButton(name)
             radio.setProperty("template_id", template_id)
             
             # Add description as tooltip
@@ -1381,7 +1376,7 @@ class NewFileDialog(PyQt6.QtWidgets.QDialog):
             layout.addWidget(radio)
             
             # Add description label
-            desc_label = PyQt6.QtWidgets.QLabel(f"    → {description}")
+            desc_label = QtWidgets.QLabel(f"    → {description}")
             desc_label.setStyleSheet("color: #666; font-size: 10px;")
             layout.addWidget(desc_label)
         
@@ -1391,14 +1386,14 @@ class NewFileDialog(PyQt6.QtWidgets.QDialog):
         layout.addStretch()
         
         # Buttons
-        button_layout = PyQt6.QtWidgets.QHBoxLayout()
+        button_layout = QtWidgets.QHBoxLayout()
         button_layout.addStretch()
         
-        cancel_btn = PyQt6.QtWidgets.QPushButton("Abbrechen")
+        cancel_btn = QtWidgets.QPushButton("Abbrechen")
         cancel_btn.clicked.connect(self.reject)
         button_layout.addWidget(cancel_btn)
         
-        create_btn = PyQt6.QtWidgets.QPushButton("Anlegen")
+        create_btn = QtWidgets.QPushButton("Anlegen")
         create_btn.clicked.connect(self.accept)
         create_btn.setDefault(True)
         button_layout.addWidget(create_btn)
@@ -1422,7 +1417,7 @@ class NotebookApp:
     """Main application class."""
 
     def __init__(self):
-        self.app = PyQt6.QtWidgets.QApplication(sys.argv)
+        self.app = QtWidgets.QApplication(sys.argv)
         self.notes = Notebook()
 
     def run(self) -> None:

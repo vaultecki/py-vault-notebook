@@ -956,14 +956,8 @@ class Notebook(QtWidgets.QMainWindow):
                     relative_path = from_root.relative_to(project_path)
 
             if url_path.is_dir():
-                index_file = self.data.get("index_file", "index.asciidoc")
-                if not (url_path / index_file).is_file():
-                    self.statusBar().showMessage(
-                        f"Ordner '{relative_path}' hat keine Datei {index_file}", 15000
-                    )
-                    return
-                url_path = url_path / index_file
-                relative_path = relative_path / index_file
+                self.show_folder(relative_path.as_posix())
+                return
 
             if not url_path.is_file():
                 logger.warning(f"File does not exist: {url_path}")
@@ -1060,31 +1054,51 @@ class Notebook(QtWidgets.QMainWindow):
         """
         Show the position of a file as "project › folder › file".
 
-        The project and all folders with an index file are clickable.
+        The project and all folders are clickable.
 
         Args:
             file_name: Relative path to file, "." for generated pages
         """
         project_name = self.project_drop_down.currentText()
-        project_path = pathlib.Path(self.data["projects"][project_name]["path"])
-        index_file = self.data.get("index_file", "index.asciidoc")
 
         def link(target: str, text: str) -> str:
             return f'<a href="{html.escape(target)}">{html.escape(text)}</a>'
 
-        crumbs = [link(index_file, project_name)]
+        crumbs = [link(".", project_name)]
         parts = pathlib.PurePath(file_name).parts
         for depth, part in enumerate(parts, start=1):
-            index = pathlib.PurePath(*parts[:depth]) / index_file
-            if depth < len(parts) and (project_path / index).is_file():
-                crumbs.append(link(index.as_posix(), part))
+            if depth < len(parts):
+                crumbs.append(link(pathlib.PurePath(*parts[:depth]).as_posix(), part))
             else:
                 crumbs.append(html.escape(part))
         self.breadcrumb.setText(" › ".join(crumbs))
 
     def on_breadcrumb_clicked(self, target: str) -> None:
-        """Open the page of a clicked breadcrumb."""
-        self.load_page(target)
+        """Open the folder of a clicked breadcrumb."""
+        self.show_folder(target)
+
+    def show_folder(self, folder: str) -> None:
+        """
+        Show the index page of a folder, or an overview if there is none.
+
+        Args:
+            folder: Path relative to the project with '/', "." for the project
+        """
+        if folder == ".":
+            self.load_page()
+            return
+
+        project_name = self.project_drop_down.currentText()
+        folder_path = pathlib.Path(self.data["projects"][project_name]["path"]) / folder
+        for index_file in (self.data.get("index_file", "index.asciidoc"), "index.adoc"):
+            if (folder_path / index_file).is_file():
+                self.load_page(f"{folder}/{index_file}")
+                return
+
+        files = self.repo.list_all_files() if self.repo else []
+        html_text = notehelper.text_2_html(notehelper.generate_folder_page(folder, files))
+        base_url = QtCore.QUrl.fromLocalFile(str(folder_path) + "/")
+        self.web_page.setHtml(html_text, base_url)
 
     def _get_template_content(self, template_name: str, title: str) -> str:
         """
@@ -1309,6 +1323,9 @@ Lösung:
 
         # Write config
         self.write_config()
+
+        # Waiting for git may take a moment, do not show a frozen window
+        self.hide()
 
         # Cleanup repository
         self._close_repository()

@@ -8,7 +8,8 @@
 ### Added
 - Git dialog: manage remotes, set user name and email per project
 - File history with content and diff
-- Breadcrumb navigation
+- Breadcrumb navigation, with an overview page for folders without index
+- Commits left over from a failed push are pushed on the next start
 - Clicking a node in the graph opens the page; the graph works offline
 - Failed push or pull is shown in the status bar
 - Tests (`tests/`)
@@ -27,6 +28,8 @@
 - Unsaved text was lost when saving failed while closing the editor
 - Dropping text into the editor
 - Page and history content did not get the space in large windows
+- Files with umlauts were missing in search, graph and maintenance page
+- Crash message when closing while the git server is not reachable
 - Unreadable colors in dark themes
 
 ## Version 2.0.0 - 2025-01-18

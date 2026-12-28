@@ -1,3 +1,5 @@
+import time
+
 import git
 import pytest
 
@@ -74,5 +76,39 @@ def test_pull_conflict_never_commits_markers(app, tmp_path):
         assert (tmp_path / "vault/a.adoc").read_text() == "local\n"
         assert clone.head.commit.hexsha == head
         assert not (tmp_path / "vault/.git/MERGE_HEAD").exists()
+    finally:
+        note.cleanup()
+
+
+def test_umlauts_in_file_names(note, tmp_path):
+    (tmp_path / "vault/Küche.adoc").write_text("x")
+    note.add_file("Küche.adoc")
+    assert "Küche.adoc" in note.list_all_files()
+
+
+def test_cleanup_aborts_hanging_sync(app, tmp_path, monkeypatch):
+    repo = make_vault(tmp_path / "vault", {"a.adoc": "one\n"})
+    repo.create_remote("origin", "ssh://git@example.invalid/x.git")
+    # Like an unreachable server: ssh hangs and never answers
+    monkeypatch.setenv("GIT_SSH_COMMAND", "sleep 20 #")
+    monkeypatch.setattr(notegit, "SHUTDOWN_GRACE_MS", 100)
+    note = notegit.NoteGit(str(tmp_path / "vault"))
+    assert wait_until(lambda: note.git_worker._process is not None)
+    start = time.monotonic()
+    note.cleanup()
+    assert time.monotonic() - start < 2
+    assert note.git_thread.isFinished()
+
+
+def test_leftover_commits_are_pushed_on_start(app, tmp_path):
+    bare = git.Repo.init(tmp_path / "bare.git", bare=True)
+    repo = make_vault(tmp_path / "vault", {"a.adoc": "one\n"})
+    repo.create_remote("origin", str(tmp_path / "bare.git"))
+    repo.git.push("-u", "origin", "main")
+    (tmp_path / "vault/a.adoc").write_text("two\n")
+    repo.git.commit("-am", "offline")
+    note = notegit.NoteGit(str(tmp_path / "vault"))
+    try:
+        assert wait_until(lambda: bare.heads[0].commit == repo.head.commit)
     finally:
         note.cleanup()

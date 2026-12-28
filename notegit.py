@@ -8,10 +8,24 @@ import git
 import logging
 import pathlib
 import shutil
+import subprocess
+import tempfile
+import threading
 from typing import Dict, List, Optional
 from PySide6 import QtCore
 
 logger = logging.getLogger(__name__)
+
+# How long closing a project waits for a running push or pull
+SHUTDOWN_GRACE_MS = 2000
+
+
+class SyncError(Exception):
+    """A git network command failed."""
+
+
+class SyncAborted(Exception):
+    """The project is being closed, stop syncing."""
 
 
 def _merge_in_progress(repo: git.Repo) -> bool:
@@ -51,6 +65,60 @@ class GitWorker(QtCore.QObject):
     # A single remote could not be synchronised (user readable message)
     remote_failed = QtCore.Signal(str)
 
+    def __init__(self):
+        super().__init__()
+        self._lock = threading.Lock()
+        self._process: Optional[subprocess.Popen] = None
+        self._aborted = False
+
+    def _run_git(self, repo: git.Repo, *args: Optional[str]) -> None:
+        """
+        Run a git network command that abort() can stop.
+
+        Args:
+            repo: Repository to run in
+            args: Git arguments, None is skipped
+
+        Raises:
+            SyncError: If git fails
+            SyncAborted: If abort() was called
+        """
+        command = [git.Git.GIT_PYTHON_GIT_EXECUTABLE or "git", *(a for a in args if a)]
+        # A file instead of a pipe: ssh may outlive git and keep a pipe open
+        with tempfile.TemporaryFile() as output:
+            with self._lock:
+                if self._aborted:
+                    raise SyncAborted()
+                self._process = subprocess.Popen(
+                    command,
+                    cwd=repo.working_dir,
+                    stdin=subprocess.DEVNULL,
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            returncode = self._process.wait()
+            if returncode != 0:
+                if self._aborted:
+                    raise SyncAborted()
+                output.seek(0)
+                raise SyncError(output.read().decode("utf-8", "replace").strip())
+
+    def abort(self, force: bool = False) -> None:
+        """
+        Stop the running git command. Called from the main thread.
+
+        Args:
+            force: Kill git instead of asking it to stop
+        """
+        with self._lock:
+            self._aborted = True
+            if self._process and self._process.poll() is None:
+                if force:
+                    self._process.kill()
+                else:
+                    self._process.terminate()
+
     @QtCore.Slot(str)
     def do_pull(self, project_path: str) -> None:
         """
@@ -76,16 +144,29 @@ class GitWorker(QtCore.QObject):
             for remote in repo.remotes:
                 try:
                     logger.debug(f"Pulling from {remote.name} in background...")
-                    remote.pull(_refspec(repo, remote))
-                except git.exc.GitCommandError as e:
+                    self._run_git(repo, "pull", remote.name, _refspec(repo, remote))
+                    if self._has_unpushed_commits(repo, remote):
+                        # Left over from a push that failed or was aborted
+                        self._run_git(repo, "push", remote.name)
+                except SyncError as e:
                     # Error with one remote shouldn't abort the entire pull
                     logger.warning(f"Git pull error for remote {remote.name}: {e}")
                     self._abort_merge(repo)
-                    self.remote_failed.emit(f"Pull von '{remote.name}' fehlgeschlagen")
+                    self.remote_failed.emit(f"Sync mit '{remote.name}' fehlgeschlagen")
             self.pull_finished.emit()
+        except SyncAborted:
+            self._abort_merge(repo)
+            logger.info("Background pull aborted")
         except Exception as e:
             logger.error(f"Failed to run background pull: {e}")
             self.pull_failed.emit(str(e))
+
+    @staticmethod
+    def _has_unpushed_commits(repo: git.Repo, remote: git.Remote) -> bool:
+        """Return True if the branch is ahead of its upstream on this remote."""
+        if repo.head.is_detached or _refspec(repo, remote) is not None:
+            return False
+        return any(repo.iter_commits("@{upstream}..HEAD", max_count=1))
 
     @staticmethod
     def _abort_merge(repo: git.Repo) -> None:
@@ -121,12 +202,13 @@ class GitWorker(QtCore.QObject):
             for remote in repo.remotes:
                 try:
                     logger.debug(f"Pushing to {remote.name} in background...")
-                    # push() reports errors in its result instead of raising
-                    remote.push(_refspec(repo, remote)).raise_if_error()
-                except git.exc.GitCommandError as e:
+                    self._run_git(repo, "push", remote.name, _refspec(repo, remote))
+                except SyncError as e:
                     logger.warning(f"Git push error for remote {remote.name}: {e}")
                     self.remote_failed.emit(f"Push zu '{remote.name}' fehlgeschlagen")
             self.push_finished.emit()
+        except SyncAborted:
+            logger.info("Background push aborted")
         except Exception as e:
             logger.error(f"Failed to run background push: {e}")
             self.push_failed.emit(str(e))
@@ -408,7 +490,8 @@ class NoteGit(QtCore.QObject):
             return []
             
         try:
-            files = self.repo.git.ls_files().split('\n')
+            # -z: without it, git escapes names with umlauts
+            files = self.repo.git.ls_files("-z").split('\0')
             return [f for f in files if f]  # Filter empty strings
         except Exception as e:
             logger.error(f"Error listing files: {e}")
@@ -456,12 +539,15 @@ class NoteGit(QtCore.QObject):
         # Request thread to quit
         self.git_thread.quit()
         
-        # Wait with timeout
-        if not self.git_thread.wait(5000):  # 5 seconds timeout
-            logger.warning("Git thread did not stop gracefully, terminating...")
-            self.git_thread.terminate()
-            self.git_thread.wait(1000)  # Wait 1 more second after terminate
-            
+        # Stop the git process if it takes too long, e.g. server not reachable.
+        # Never QThread.terminate(): that kills Python code at a random point.
+        if not self.git_thread.wait(SHUTDOWN_GRACE_MS):
+            logger.warning("Git is still syncing, aborting. It is repeated on next start.")
+            self.git_worker.abort()
+            if not self.git_thread.wait(2000):
+                self.git_worker.abort(force=True)
+                self.git_thread.wait()
+
         logger.info("Git thread shut down successfully")
 
 

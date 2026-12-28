@@ -241,3 +241,28 @@ def test_content_gets_the_space_in_large_windows(window):
     assert wait_until(lambda: window.web_engine_view.height() > 1100, 2000)
     assert wait_until(lambda: history.tab_widget.height() > 800, 2000)
     history.close()
+
+
+def test_breadcrumb_opens_folder_overview(window, tmp_path):
+    folder = tmp_path / "vault/sub/Tür & Raum"
+    folder.mkdir()
+    (folder / "Maße 1.adoc").write_text("== Dims\n")
+    window.repo.add_file("sub/Tür & Raum/Maße 1.adoc")
+    window.load_page("sub/a.adoc")
+    assert wait_until(lambda: heading(window) == "PageA")
+
+    window.breadcrumb.linkActivated.emit("sub")
+    assert wait_until(lambda: heading(window) == "sub")
+    click(window, "Tür & Raum/")
+    assert wait_until(lambda: heading(window) == "Tür & Raum")
+    assert 'href="sub"' in window.breadcrumb.text()
+    click(window, "Maße 1.adoc")
+    assert wait_until(lambda: heading(window) == "Dims")
+    window.breadcrumb.linkActivated.emit(".")
+    assert wait_until(lambda: heading(window) == "Index")
+
+
+def test_breadcrumb_prefers_index_page(window, tmp_path):
+    (tmp_path / "vault/sub/index.adoc").write_text("== SubIndex\n")
+    window.breadcrumb.linkActivated.emit("sub")
+    assert wait_until(lambda: heading(window) == "SubIndex")

@@ -79,8 +79,8 @@ modules:
     buildsystem: simple
     build-commands:
       # hatchling is only needed for the build and not installed
-      - pip3 install --no-index --no-deps --target=/tmp/build-tools build-tools/*.whl
-      - PYTHONPATH=/tmp/build-tools pip3 install --no-index --no-deps --no-build-isolation --prefix=/app .
+      - pip3 install --no-index --no-deps --target=build-tools/installed build-tools/*.whl
+      - PYTHONPATH=$PWD/build-tools/installed pip3 install --no-index --no-deps --no-build-isolation --prefix=/app .
       - install -Dm644 vaultnotebook/data/logo.svg /app/share/icons/hicolor/scalable/apps/$FLATPAK_ID.svg
       - install -Dm644 flatpak/$FLATPAK_ID.desktop -t /app/share/applications
       - install -Dm644 flatpak/$FLATPAK_ID.metainfo.xml -t /app/share/metainfo

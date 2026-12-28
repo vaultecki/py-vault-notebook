@@ -1,0 +1,256 @@
+= VaultNotebook manual
+:toc:
+
+VaultNotebook is a desktop wiki for your own notes. Every page is a text file in
+a folder on your computer. Every change is recorded with git, so you can look at
+old versions and keep several computers in sync.
+
+image::page.png["A page in VaultNotebook",width="640"]
+
+[[start]]
+== First steps
+
+. Start VaultNotebook. On the first start it asks whether you want to create a
+  project. Answer *Yes* and choose a folder, for example a new folder `notes`.
+. VaultNotebook creates the start page `index.asciidoc` and shows it.
+. Click *Edit Page*, change the text and press *Ctrl+S*.
+. Press *Esc* to close the editor.
+
+A project is a folder with its own pages, files and history. *Add / New Project*
+adds another one, and the list at the top left switches between them. You can
+also choose a folder that already contains notes or is a git repository.
+
+[[pages]]
+== Creating pages
+
+A new page starts as a link:
+
+. Open the page that should link to the new one and click *Edit Page*.
+. Write a link to a file that does not exist yet, and save:
++
+----
+link:projects/garden.adoc[Garden]
+----
+. Close the editor and click the link. VaultNotebook offers to create the page.
+. Choose a template: empty, meeting notes, project, person or how-to.
+
+Missing folders are created as well. Page names have to end in `.adoc` or
+`.asciidoc`.
+
+[[writing]]
+== Writing
+
+Pages are written in AsciiDoc. These are the most common elements:
+
+----
+= Page title
+
+== Section
+
+=== Subsection
+
+Normal text with *bold*, _italic_ and `code`.
+
+* List item
+** Nested item
+
+. First step
+. Second step
+
+link:garden.adoc[Link to another page]
+link:https://example.org[Link to a website]
+image:images/plan.png[]
+
+[options="header"]
+|===
+|Bed |Plants
+|North |Tomatoes
+|South |Potatoes
+|===
+----
+
+The button *ℹ️* in the editor opens the
+link:https://docs.asciidoctor.org/asciidoc/latest/syntax-quick-reference/[AsciiDoc quick reference]
+in your browser. It describes the syntax of Asciidoctor. VaultNotebook uses
+asciidoc-py, which does not support all of the newer elements.
+
+=== The editor
+
+image::editor.png["The editor",width="640"]
+
+[cols="1,3",options="header"]
+|===
+|Button |Function
+|Show Docs |Search a file of the project and insert a link to it
+|Commits |Show the last 50 changes of the whole project
+|📜 |Show the versions of this page
+|Upload File |Copy a file into the project
+|Save |Save the page, same as *Ctrl+S*
+|Discard |Go back to the last saved text
+|ℹ️ |Open the AsciiDoc quick reference
+|===
+
+If you close the editor with unsaved changes, it asks what to do with them.
+
+=== Links
+
+A link is relative to the page that contains it. From `projects/garden.adoc`,
+the page `projects/shed.adoc` is `shed.adoc`, and the start page is
+`../index.asciidoc`. *Show Docs* inserts the correct path for you.
+
+If there is no file at that place, VaultNotebook also tries the path from the
+project folder.
+
+=== Images and other files
+
+Drag an image from your file manager into the editor. VaultNotebook asks where to
+save it in the project, copies it there and inserts it at the cursor.
+
+For all other files use *Upload File*, then insert a link with *Show Docs* after
+opening the editor again. PDF and Word files open in their own program when you
+click the link.
+
+[[reading]]
+== Finding your way
+
+[cols="1,3",options="header"]
+|===
+|Element |Function
+|Path above the page |Click the project or a folder to go there. A folder without
+an index page shows a list of its files
+|Back |Go back to the previous page
+|Search box |Find text on the current page while you type
+|🔎 |Search all pages, the best matches come first
+|📊 |Show all pages and their links as a graph
+|🔧 |List files that no page links to, and links to missing files
+|Export |Save the current page as PDF
+|===
+
+The search over all pages gives more weight to file names, headings and bold text.
+It only finds files that belong to the history of the project. Files that you
+copied into the folder yourself have to be added first, see <<outside,Changing
+files outside of VaultNotebook>>.
+
+image::graph.png["Graph of a project",width="640"]
+
+In the graph you can drag pages, zoom with the mouse wheel, and click a page to
+open it.
+
+[[history]]
+== Old versions
+
+Every time you save, VaultNotebook records a version. To see the versions of a
+page, open it in the editor and click *📜*:
+
+* The list on the left shows all versions, the newest first.
+* *Content* shows the page as it was in the selected version.
+* *Compare* shows what changed since the version before it. Lines with `-` were
+  removed, lines with `+` were added.
+
+image::history.png["Versions of a page",width="640"]
+
+To bring back an old text, copy it from *Content* into the editor and save.
+
+[[sync]]
+== Syncing with other computers
+
+VaultNotebook syncs through a git server. This can be a service such as GitHub or
+GitLab, your own server, or a folder on a network drive.
+
+=== Setting up the first computer
+
+. Create an empty repository on the server. Your notes are only private if the
+  repository is private.
+. Click *⚙️* and enter your name and email under *User*. They are stored with
+  every version.
+. Under *Remotes*, add a remote with the name `origin` and the address of the
+  repository.
+. Save any page. This uploads all notes for the first time.
+. In a terminal in the project folder, connect the branch with the server:
++
+----
+git push -u origin HEAD
+----
+
+Access to the server is handled by git. VaultNotebook does not ask for passwords,
+so set up an SSH key or a credential helper first. If `git push` works in a
+terminal without a question, it works in VaultNotebook.
+
+=== Setting up another computer
+
+. Download the notes in a terminal: `git clone <address>`
+. In VaultNotebook, click *Add / New Project* and choose the downloaded folder.
+
+=== How syncing works
+
+* When a project is opened, VaultNotebook gets the changes from the server.
+* When you save, it uploads your change in the background.
+* Without a connection you can keep working. Your changes are uploaded later.
+* Problems appear for a few seconds at the bottom of the window.
+
+To get changes while VaultNotebook is running, switch to another project and back,
+or restart it.
+
+[[conflicts]]
+=== Resolving conflicts
+
+If you change the same place of a page on two computers, git cannot decide which
+text is correct. VaultNotebook then leaves your notes unchanged and reports that
+the sync failed. Resolve the conflict in a terminal in the project folder:
+
+. Run `git pull --no-rebase`. Git names the files with conflicts.
+. Open these files in a text editor. Both texts are there, between `<<<<<<<` and
+  `>>>>>>>`. Keep what you want and remove the marker lines.
+. Run these commands:
++
+----
+git add .
+git commit --no-edit
+git push
+----
+
+[[outside]]
+== Changing files outside of VaultNotebook
+
+Your notes are normal files, so you can edit them with any program. On the next
+start VaultNotebook records changes to files it already knows. New files have to
+be added once in a terminal in the project folder:
+
+----
+git add .
+git commit -m "Add files"
+----
+
+[[data]]
+== Settings and backup
+
+Your notes and their complete history are in the project folder. To back them up,
+copy the whole folder including the hidden folder `.git`, or sync with a server.
+
+The settings are in `~/.config/ThaNote/config.json`, on Windows in
+`%LOCALAPPDATA%\ThaNote\config.json`. They contain the list of projects and the
+window positions. To remove a project from the list, close VaultNotebook and
+delete its entry there. The notes themselves are not deleted.
+
+[[problems]]
+== Solving problems
+
+Sync failed::
+Run `git pull` and then `git push` in the project folder. Git shows the reason.
+Without a connection to the server this message is normal.
+
+A page is not found by the search::
+The file may not belong to the history yet, see <<outside,Changing files outside
+of VaultNotebook>>. Files over 300 KB are only found by their name.
+
+A project disappeared from the list::
+If its folder is missing on start, for example because a drive is not connected,
+VaultNotebook removes it from the list. Add it again with *Add / New Project*.
+
+Saving reports an AsciiDoc error::
+The page could not be converted and was not saved. The text stays in the editor.
+Undo the last change and check tables and blocks for a missing end line.
+
+Something else::
+Please report it at
+link:https://github.com/vaultecki/py-vault-notebook/issues[GitHub].

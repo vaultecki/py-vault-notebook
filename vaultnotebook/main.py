@@ -31,7 +31,9 @@ from vaultnotebook import (
 
 logger = logging.getLogger(__name__)
 
-LOGO_FILE = pathlib.Path(__file__).resolve().parent / "data" / "logo.svg"
+DATA_DIR = pathlib.Path(__file__).resolve().parent / "data"
+LOGO_FILE = DATA_DIR / "logo.svg"
+MANUAL_FILE = DATA_DIR / "manual" / "manual.adoc"
 
 
 class NotebookPage(QtWebEngineCore.QWebEnginePage):
@@ -495,6 +497,12 @@ class Notebook(QtWidgets.QMainWindow):
         hbox2.addWidget(page_back_btn)
         page_back_btn.clicked.connect(self.on_back_btn)
 
+        # Help button
+        help_button = QtWidgets.QPushButton("Help", self)
+        help_button.setToolTip("Open the manual")
+        hbox2.addWidget(help_button)
+        help_button.clicked.connect(self.on_show_manual)
+
         # Layout assembly
         vbox.addLayout(hbox)
         vbox.addLayout(hbox2)
@@ -655,6 +663,12 @@ class Notebook(QtWidgets.QMainWindow):
             QtWidgets.QMessageBox.critical(
                 self, "Error", f"Could not generate the graph view:\n{e}"
             )
+
+    def on_show_manual(self) -> None:
+        """Show the manual that comes with the application."""
+        logger.info("Showing the manual")
+        html_text = notehelper.text_2_html(MANUAL_FILE.read_text(encoding="utf-8"))
+        self.web_page.setHtml(html_text, QtCore.QUrl.fromLocalFile(str(MANUAL_FILE)))
 
     def on_search_local(self) -> None:
         """Search in current page."""
@@ -972,6 +986,7 @@ class Notebook(QtWidgets.QMainWindow):
             project_path_resolved = pathlib.Path(project_path).resolve()
 
             if not url_path.is_relative_to(project_path_resolved):
+                self._update_breadcrumb(".")  # The manual
                 return
 
             file_name = str(url_path.relative_to(project_path_resolved))

@@ -310,3 +310,24 @@ def test_edit_and_remove_remote(window, monkeypatch):
 
 def test_logo_is_a_valid_icon(app):
     assert not QtGui.QIcon(str(main.LOGO_FILE)).pixmap(32, 32).isNull()
+
+
+def test_manual_is_complete(window):
+    window.on_show_manual()
+    assert wait_until(lambda: heading(window) == "VaultNotebook manual")
+    images = "[...document.images].filter(i => i.complete && i.naturalWidth).length"
+    assert wait_until(lambda: js(window, images) == 4)
+    broken = (
+        "[...document.links].filter(a => a.hash && a.protocol == 'file:' && "
+        "!document.getElementById(a.hash.slice(1))).length"
+    )
+    assert js(window, broken) == 0
+    window.on_back_btn()
+    assert wait_until(lambda: heading(window) == "Index")
+
+
+def test_manual_fits_the_window(window):
+    window.on_show_manual()
+    assert wait_until(lambda: heading(window) == "VaultNotebook manual")
+    root = "document.documentElement"
+    assert wait_until(lambda: js(window, f"{root}.scrollWidth <= {root}.clientWidth"), 2000)

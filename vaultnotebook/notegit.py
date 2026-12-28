@@ -1,17 +1,16 @@
 # Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
-"""
-Git wrapper for notebook application with thread-safe operations.
-"""
-import git
+"""Git wrapper for notebook application with thread-safe operations."""
+
 import logging
 import pathlib
 import shutil
 import subprocess
 import tempfile
 import threading
-from typing import Dict, List, Optional
+
+import git
 from PySide6 import QtCore
 
 logger = logging.getLogger(__name__)
@@ -24,22 +23,18 @@ class SyncError(Exception):
     """A git network command failed."""
 
 
-class SyncAborted(Exception):
+class SyncAborted(Exception):  # noqa: N818 - not an error
     """The project is being closed, stop syncing."""
 
 
 def _merge_in_progress(repo: git.Repo) -> bool:
     """Return True while a merge or rebase is unfinished."""
     git_dir = pathlib.Path(repo.git_dir)
-    return any(
-        (git_dir / name).exists()
-        for name in ("MERGE_HEAD", "rebase-merge", "rebase-apply")
-    )
+    return any((git_dir / name).exists() for name in ("MERGE_HEAD", "rebase-merge", "rebase-apply"))
 
 
-def _refspec(repo: git.Repo, remote: git.Remote) -> Optional[str]:
-    """
-    Return the branch to name explicitly when syncing with a remote.
+def _refspec(repo: git.Repo, remote: git.Remote) -> str | None:
+    """Return the branch to name explicitly when syncing with a remote.
 
     None means the current branch already tracks this remote, so git knows
     what to do. Remotes without tracking information need the branch name.
@@ -54,9 +49,8 @@ def _refspec(repo: git.Repo, remote: git.Remote) -> Optional[str]:
 
 
 class GitWorker(QtCore.QObject):
-    """
-    Worker that runs in a separate thread for slow Git network operations.
-    """
+    """Worker that runs in a separate thread for slow Git network operations."""
+
     # Signals for results
     push_finished = QtCore.Signal()
     push_failed = QtCore.Signal(str)
@@ -65,15 +59,14 @@ class GitWorker(QtCore.QObject):
     # A single remote could not be synchronised (user readable message)
     remote_failed = QtCore.Signal(str)
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self._lock = threading.Lock()
-        self._process: Optional[subprocess.Popen] = None
+        self._process: subprocess.Popen[bytes] | None = None
         self._aborted = False
 
-    def _run_git(self, repo: git.Repo, *args: Optional[str]) -> None:
-        """
-        Run a git network command that abort() can stop.
+    def _run_git(self, repo: git.Repo, *args: str | None) -> None:
+        """Run a git network command that abort() can stop.
 
         Args:
             repo: Repository to run in
@@ -89,7 +82,7 @@ class GitWorker(QtCore.QObject):
             with self._lock:
                 if self._aborted:
                     raise SyncAborted()
-                self._process = subprocess.Popen(
+                self._process = subprocess.Popen(  # noqa: S603 - fixed command, no shell
                     command,
                     cwd=repo.working_dir,
                     stdin=subprocess.DEVNULL,
@@ -105,8 +98,7 @@ class GitWorker(QtCore.QObject):
                 raise SyncError(output.read().decode("utf-8", "replace").strip())
 
     def abort(self, force: bool = False) -> None:
-        """
-        Stop the running git command. Called from the main thread.
+        """Stop the running git command. Called from the main thread.
 
         Args:
             force: Kill git instead of asking it to stop
@@ -121,9 +113,8 @@ class GitWorker(QtCore.QObject):
 
     @QtCore.Slot(str)
     def do_pull(self, project_path: str) -> None:
-        """
-        Executes 'git pull' for all remotes.
-        
+        """Executes 'git pull' for all remotes.
+
         Args:
             project_path: Path to the git repository
         """
@@ -133,7 +124,7 @@ class GitWorker(QtCore.QObject):
                 logger.info("No remotes configured, skipping pull")
                 self.pull_finished.emit()
                 return
-                
+
             if _merge_in_progress(repo):
                 self.remote_failed.emit(
                     "Unfinished merge in this project, please resolve it with git first"
@@ -170,8 +161,7 @@ class GitWorker(QtCore.QObject):
 
     @staticmethod
     def _abort_merge(repo: git.Repo) -> None:
-        """
-        Undo a conflicting pull.
+        """Undo a conflicting pull.
 
         Otherwise the conflict markers would stay in the notes and be committed
         and pushed as regular changes.
@@ -186,9 +176,8 @@ class GitWorker(QtCore.QObject):
 
     @QtCore.Slot(str)
     def do_push(self, project_path: str) -> None:
-        """
-        Executes 'git push' for all remotes.
-        
+        """Executes 'git push' for all remotes.
+
         Args:
             project_path: Path to the git repository
         """
@@ -198,7 +187,7 @@ class GitWorker(QtCore.QObject):
                 logger.info("No remotes configured, skipping push")
                 self.push_finished.emit()
                 return
-                
+
             for remote in repo.remotes:
                 try:
                     logger.debug(f"Pushing to {remote.name} in background...")
@@ -215,45 +204,41 @@ class GitWorker(QtCore.QObject):
 
 
 class NoteGit(QtCore.QObject):
-    """
-    Main Git wrapper class with thread-safe operations.
-    
+    """Main Git wrapper class with thread-safe operations.
+
     Signals:
         trigger_push: Triggers a background push operation
         trigger_pull: Triggers a background pull operation
         sync_failed: A remote could not be synchronised (str: message)
     """
+
     # Signals to trigger worker in other thread
     trigger_push = QtCore.Signal(str)
     trigger_pull = QtCore.Signal(str)
     sync_failed = QtCore.Signal(str)
 
-    def __init__(self, project_path: str):
-        """
-        Initialize Git wrapper for given project path.
-        
+    def __init__(self, project_path: str) -> None:
+        """Initialize Git wrapper for given project path.
+
         Args:
             project_path: Path to the project directory
-            
+
         Raises:
-            ImportError: If repository cannot be initialized
+            Exception: If the repository cannot be opened or initialized
         """
         super().__init__()
 
         logger.info(f"Initializing git wrapper for path {project_path}")
         self.project_path = project_path
-        self.repo: Optional[git.Repo] = None
-        self.repo_load_ok = False
+        # A new repository has no remote yet, so there is nothing to pull
+        is_new = False
 
         try:
             self.repo = git.Repo(project_path)
-            self.repo_load_ok = True
         except git.exc.InvalidGitRepositoryError:
             logger.info(f"No git repository found at {project_path}, initializing new one")
-            self.init_git(project_path)
-
-        if not self.repo:
-            raise ImportError(f"Failed to initialize git repository at {project_path}")
+            self.repo = self.init_git(project_path)
+            is_new = True
 
         # Setup worker thread
         self.git_thread = QtCore.QThread()
@@ -265,9 +250,7 @@ class NoteGit(QtCore.QObject):
         self.trigger_push.connect(self.git_worker.do_push)
 
         # Connect result signals
-        self.git_worker.push_finished.connect(
-            lambda: logger.info("Background push finished")
-        )
+        self.git_worker.push_finished.connect(lambda: logger.info("Background push finished"))
         self.git_worker.push_failed.connect(
             lambda err: logger.error(f"Background push failed: {err}")
         )
@@ -280,7 +263,7 @@ class NoteGit(QtCore.QObject):
         # Start thread
         self.git_thread.start()
 
-        if self.repo_load_ok:
+        if not is_new:
             logger.info("Repository loaded successfully")
             # Start initial pull asynchronously
             self.trigger_pull.emit(self.project_path)
@@ -290,7 +273,7 @@ class NoteGit(QtCore.QObject):
         logger.info("Background pull finished")
         self._check_dirty_git()
 
-    def get_remotes(self) -> List[Dict[str, str]]:
+    def get_remotes(self) -> list[dict[str, str]]:
         """List all remotes as dicts with 'name' and 'url'."""
         try:
             return [{"name": r.name, "url": r.url} for r in self.repo.remotes]
@@ -325,7 +308,7 @@ class NoteGit(QtCore.QObject):
             logger.error(f"Error removing remote {name}: {e}")
             return False
 
-    def get_git_config(self) -> Dict[str, str]:
+    def get_git_config(self) -> dict[str, str]:
         """Return the effective user.name and user.email."""
         try:
             with self.repo.config_reader() as reader:
@@ -348,9 +331,8 @@ class NoteGit(QtCore.QObject):
             logger.error(f"Error writing git config: {e}")
             return False
 
-    def get_file_history(self, file_path: str, max_count: int = 100) -> List[Dict[str, str]]:
-        """
-        List the commits that changed a file, newest first.
+    def get_file_history(self, file_path: str, max_count: int = 100) -> list[dict[str, str]]:
+        """List the commits that changed a file, newest first.
 
         Args:
             file_path: Relative path of the file
@@ -371,28 +353,30 @@ class NoteGit(QtCore.QObject):
             logger.error(f"Error reading history of {file_path}: {e}")
             return []
         keys = ("hash", "full_hash", "date", "author", "message")
-        return [dict(zip(keys, line.split("\x1f"))) for line in log.split("\n") if line]
+        return [
+            dict(zip(keys, line.split("\x1f", 4), strict=True)) for line in log.split("\n") if line
+        ]
 
-    def get_file_at_commit(self, file_path: str, commit_hash: str) -> Optional[str]:
+    def get_file_at_commit(self, file_path: str, commit_hash: str) -> str | None:
         """Return the file content at a commit, or None if not available."""
         try:
-            return self.repo.git.show(f"{commit_hash}:{pathlib.Path(file_path).as_posix()}")
+            return str(self.repo.git.show(f"{commit_hash}:{pathlib.Path(file_path).as_posix()}"))
         except Exception as e:
             logger.error(f"Error reading {file_path} at {commit_hash}: {e}")
             return None
 
-    def get_file_diff(self, file_path: str, old_commit: str, new_commit: Optional[str]) -> str:
+    def get_file_diff(self, file_path: str, old_commit: str, new_commit: str | None) -> str:
         """Diff a file between two commits, or against the working tree (None)."""
         commits = [old_commit] if new_commit is None else [old_commit, new_commit]
         try:
-            return self.repo.git.diff(*commits, "--", file_path)
+            return str(self.repo.git.diff(*commits, "--", file_path))
         except Exception as e:
             logger.error(f"Error diffing {file_path}: {e}")
             return f"Comparison failed:\n{e}"
 
     def _check_dirty_git(self) -> None:
         """Check if git repository has uncommitted changes and commit them."""
-        if not self.repo or _merge_in_progress(self.repo):
+        if _merge_in_progress(self.repo):
             return
 
         logger.info("Checking if git is dirty")
@@ -406,15 +390,18 @@ class NoteGit(QtCore.QObject):
             except Exception as e:
                 logger.error(f"Error checking dirty files: {e}")
 
-    def init_git(self, project_path: str) -> None:
-        """
-        Initialize a new git repository.
-        
+    @staticmethod
+    def init_git(project_path: str) -> git.Repo:
+        """Initialize a new git repository.
+
         Args:
             project_path: Path where to initialize the repository
+
+        Returns:
+            The new repository
         """
         logger.info(f"Initializing git in path {project_path}")
-        self.repo = git.Repo.init(project_path)
+        repo = git.Repo.init(project_path)
 
         # Copy template .gitignore
         script_dir = pathlib.Path(__file__).parent.resolve()
@@ -422,30 +409,27 @@ class NoteGit(QtCore.QObject):
         target_gitignore = pathlib.Path(project_path) / ".gitignore"
 
         try:
-            if template_gitignore.exists():
+            if target_gitignore.exists():
+                logger.info("Keeping the existing .gitignore")
+            elif template_gitignore.exists():
                 logger.info(f"Copying gitignore {template_gitignore} -> {target_gitignore}")
                 shutil.copy(template_gitignore, target_gitignore)
-                self.repo.index.add([str(target_gitignore)])
+                repo.index.add([str(target_gitignore)])
             else:
                 logger.warning(f"Template gitignore not found at {template_gitignore}")
-                
-            self.repo.index.commit("Initial commit")
-            self.repo_load_ok = True
+
+            repo.index.commit("Initial commit")
         except Exception as e:
             logger.error(f"Error during git initialization: {e}")
             raise
+        return repo
 
     def add_file(self, file_name: str) -> None:
-        """
-        Add a new file to git and commit.
-        
+        """Add a new file to git and commit.
+
         Args:
             file_name: Relative path of the file to add
         """
-        if not self.repo:
-            logger.error("Repository not initialized")
-            return
-            
         logger.info(f"Adding file {file_name} to git")
         try:
             self.repo.index.add([file_name])
@@ -455,16 +439,11 @@ class NoteGit(QtCore.QObject):
             logger.error(f"Error adding file {file_name}: {e}")
 
     def update_file(self, file_name: str) -> None:
-        """
-        Update an existing file in git and commit.
-        
+        """Update an existing file in git and commit.
+
         Args:
             file_name: Relative path of the file to update
         """
-        if not self.repo:
-            logger.error("Repository not initialized")
-            return
-            
         logger.info(f"Updating file {file_name}")
         try:
             self.repo.index.add([file_name])
@@ -478,45 +457,34 @@ class NoteGit(QtCore.QObject):
         logger.debug("Triggering background push...")
         self.trigger_push.emit(self.project_path)
 
-    def list_all_files(self) -> List[str]:
-        """
-        List all files tracked by git.
-        
+    def list_all_files(self) -> list[str]:
+        """List all files tracked by git.
+
         Returns:
             List of file paths relative to repository root
         """
-        if not self.repo:
-            logger.error("Repository not initialized")
-            return []
-            
         try:
             # -z: without it, git escapes names with umlauts
-            files = self.repo.git.ls_files("-z").split('\0')
+            files = self.repo.git.ls_files("-z").split("\0")
             return [f for f in files if f]  # Filter empty strings
         except Exception as e:
             logger.error(f"Error listing files: {e}")
             return []
 
     def get_commit_log(self, max_count: int = 50) -> str:
-        """
-        Get formatted commit log.
-        
+        """Get formatted commit log.
+
         Args:
             max_count: Maximum number of commits to retrieve
-            
+
         Returns:
             Formatted string with commit history
         """
-        if not self.repo_load_ok or not self.repo:
-            return "Git repository not loaded."
-            
         try:
             log_format = "%h %ad | %s (%an)"
             date_format = "%Y-%m-%d %H:%M"
-            log_string = self.repo.git.log(
-                f"--pretty=format:{log_format}",
-                f"--date=format:{date_format}",
-                f"-n{max_count}"
+            log_string: str = self.repo.git.log(
+                f"--pretty=format:{log_format}", f"--date=format:{date_format}", f"-n{max_count}"
             )
             return log_string
         except Exception as e:
@@ -524,21 +492,19 @@ class NoteGit(QtCore.QObject):
             return f"Error retrieving log:\n{e}"
 
     def cleanup(self) -> None:
-        """
-        Clean shutdown of git thread. Must be called when closing the application.
-        """
+        """Clean shutdown of git thread. Must be called when closing the application."""
         logger.info("Shutting down Git thread...")
-        
+
         # Disconnect all signals to prevent further operations
         try:
             self.trigger_pull.disconnect()
             self.trigger_push.disconnect()
         except TypeError:
             pass  # Already disconnected
-        
+
         # Request thread to quit
         self.git_thread.quit()
-        
+
         # Stop the git process if it takes too long, e.g. server not reachable.
         # Never QThread.terminate(): that kills Python code at a random point.
         if not self.git_thread.wait(SHUTDOWN_GRACE_MS):
@@ -549,18 +515,3 @@ class NoteGit(QtCore.QObject):
                 self.git_thread.wait()
 
         logger.info("Git thread shut down successfully")
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
-    logger.info("Testing NoteGit...")
-    
-    # Example usage
-    test_path = "/tmp/test_notebook"
-    pathlib.Path(test_path).mkdir(exist_ok=True)
-    
-    git_wrapper = NoteGit(test_path)
-    print(f"Files: {git_wrapper.list_all_files()}")
-    
-    # Cleanup
-    git_wrapper.cleanup()

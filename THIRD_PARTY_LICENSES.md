@@ -7,7 +7,7 @@ The source code of VaultNotebook is licensed under the
 
 | Component | License | Text |
 |---|---|---|
-| [D3](https://d3js.org) 7.8.5 (`data/d3.min.js`) | ISC; bundled modules also BSD-3-Clause, MIT and Unlicense | [data/d3.LICENSE](data/d3.LICENSE) |
+| [D3](https://d3js.org) 7.8.5 (`vaultnotebook/data/d3.min.js`) | ISC; bundled modules also BSD-3-Clause, MIT and Unlicense | [d3.LICENSE](vaultnotebook/data/d3.LICENSE) |
 
 ## Installed with pip
 

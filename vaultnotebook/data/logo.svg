@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="VaultNotebook">
+  <!-- back cover and spine -->
+  <path d="M52 12h156a16 16 0 0 1 16 16v200a16 16 0 0 1-16 16H60a28 28 0 0 1-28-28V32a20 20 0 0 1 20-20z" fill="#14565e"/>
+  <!-- pages -->
+  <path d="M60 202h164v28H60a14 14 0 0 1 0-28z" fill="#f4efe3"/>
+  <path d="M64 216h160" stroke="#cfc6b1" stroke-width="4"/>
+  <!-- front cover -->
+  <path d="M66 12h142a16 16 0 0 1 16 16v174H66z" fill="#23808a"/>
+  <!-- bookmark -->
+  <path d="M180 202h26v50l-13-12-13 12z" fill="#f2a33a"/>
+  <!-- vault wheel: three spokes with handles -->
+  <g fill="none" stroke="#fff6e3" stroke-width="13" stroke-linecap="round">
+    <circle cx="145" cy="110" r="37"/>
+    <path d="M145 110V52M145 110l50.2 29M145 110l-50.2 29"/>
+  </g>
+  <g fill="#f2a33a">
+    <circle cx="145" cy="48" r="13"/>
+    <circle cx="198.7" cy="141" r="13"/>
+    <circle cx="91.3" cy="141" r="13"/>
+    <circle cx="145" cy="110" r="17"/>
+  </g>
+</svg>

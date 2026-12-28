@@ -5,16 +5,14 @@ import json
 import re
 
 import pytest
-
-import graphview
-import main
-import notehelper
 from conftest import make_vault
+
+from vaultnotebook import graphview, notehelper, templates
 
 
 @pytest.mark.parametrize("template", ["empty", "meeting", "project", "person", "howto"])
 def test_templates_convert(template):
-    text = main.Notebook._get_template_content(None, template, "Titel")
+    text = templates.get_template(template, "Titel")
     assert "Titel" in notehelper.text_2_html(text)
 
 
@@ -46,8 +44,10 @@ def test_structure_resolves_links_like_the_viewer(tmp_path):
 def test_graph_data(tmp_path):
     make_vault(tmp_path / "v", FILES)
     _, links = graphview._analyze_wiki_links(list(FILES), str(tmp_path / "v"))
-    assert {(l["source"], l["target"]) for l in links} == {
-        ("index.asciidoc", "sub/a.adoc"), ("sub/a.adoc", "sub/b.adoc"), ("sub/a.adoc", "sub/c.adoc")
+    assert {(link["source"], link["target"]) for link in links} == {
+        ("index.asciidoc", "sub/a.adoc"),
+        ("sub/a.adoc", "sub/b.adoc"),
+        ("sub/a.adoc", "sub/c.adoc"),
     }
 
 

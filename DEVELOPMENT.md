@@ -136,20 +136,20 @@ def load_document(
 ### File Structure
 ```
 .
-├── main.py              # Application entry point
-├── editpage.py          # Document editor
-├── notegit.py           # Git integration
-├── notehelper.py        # Utilities (conversion, search)
-├── commitbrowser.py     # Commit history viewer
-├── docbrowser.py        # Document selector
-├── historyviewer.py     # Versions of a file
-├── gitconfig.py         # Git remotes and user
-├── graphview.py         # Graph of pages and links
+├── pyproject.toml       # Dependencies, settings for ruff, mypy and pytest
 ├── tests/               # Test suite
-├── requirements.txt     # Dependencies
-└── data/
-    ├── d3.min.js        # Used by graphview.py
-    └── template_gitignore
+└── vaultnotebook/
+    ├── main.py          # Main window and start of the application
+    ├── editpage.py      # Document editor
+    ├── notegit.py       # Git integration
+    ├── notehelper.py    # Conversion, search, maintenance page
+    ├── templates.py     # Content of new pages
+    ├── commitbrowser.py # Commit list
+    ├── historyviewer.py # Versions of a file
+    ├── gitconfig.py     # Git remotes and user
+    ├── docbrowser.py    # Document selector
+    ├── graphview.py     # Graph of pages and links
+    └── data/            # Logo, D3, template for .gitignore
 ```
 
 ### Class Hierarchy
@@ -224,11 +224,13 @@ def search_files(...):
 
 ```python
 import pytest
-from notehelper import compute_relevance_score
+from vaultnotebook.notehelper import compute_relevance_score
+
 
 def test_filename_match():
     score = compute_relevance_score("test", "test.adoc", "content")
     assert score > 0
+
 
 def test_heading_match():
     text = "== Test Heading\n\nSome content"
@@ -272,6 +274,7 @@ def test_heading_match():
 def on_text_changed(self):
     self.text_field.setPlainText(new_text)  # Triggers signal again!
 
+
 # GOOD
 def on_text_changed(self):
     blocker = QtCore.QSignalBlocker(self.text_field)
@@ -284,6 +287,7 @@ def on_text_changed(self):
 # BAD - Accessing GUI from worker thread
 def do_push(self):
     self.label.setText("Pushing...")  # Crash!
+
 
 # GOOD - Use signals
 def do_push(self):
@@ -305,11 +309,8 @@ path = pathlib.Path(project_path) / file_name
 ```python
 logging.basicConfig(
     level=logging.DEBUG,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler('thanote.log'),
-        logging.StreamHandler()
-    ]
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    handlers=[logging.FileHandler("thanote.log"), logging.StreamHandler()],
 )
 ```
 
@@ -342,22 +343,18 @@ logger.debug(f"Project: {project_path}")
 
 ### Example Docstring
 ```python
-def search_files(
-    search_text: str, 
-    files: List[str], 
-    project_path: str
-) -> str:
+def search_files(search_text: str, files: List[str], project_path: str) -> str:
     """
     Search for text in files with semantic ranking.
-    
+
     Args:
         search_text: Text to search for
         files: List of file paths to search in
         project_path: Base path of the project
-        
+
     Returns:
         AsciiDoc formatted search results
-        
+
     Raises:
         ValueError: If project_path doesn't exist
     """
@@ -393,8 +390,8 @@ Closes #123
 - [ ] Version number updated
 - [ ] CHANGELOG.md updated
 - [ ] Documentation reviewed
-- [ ] Dependencies updated in requirements.txt
-- [ ] Code formatted with black
+- [ ] Dependencies updated in pyproject.toml
+- [ ] Code formatted with ruff
 - [ ] Type hints checked with mypy
 - [ ] Security scan completed
 - [ ] Performance benchmarks run

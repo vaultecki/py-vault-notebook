@@ -1,19 +1,17 @@
 # Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
-"""
-Edit page for AsciiDoc documents with syntax checking and file management.
-"""
+"""Edit page for AsciiDoc documents with syntax checking and file management."""
+
 import logging
-import notehelper
-import docbrowser
 import os
 import pathlib
 import shutil
-import sys
-from typing import Optional, Dict, List
+from typing import Any
 
 from PySide6 import QtCore, QtGui, QtWidgets
+
+from vaultnotebook import docbrowser, notehelper
 
 logger = logging.getLogger(__name__)
 
@@ -21,16 +19,16 @@ IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg")
 
 
 class AsciiDocTextEdit(QtWidgets.QPlainTextEdit):
-    """
-    Text field that reports dropped image files and handles all other drops as text.
+    """Text field that reports dropped image files and handles all other drops as text.
 
     Signals:
         images_dropped: Emitted with the list of local image paths
     """
+
     images_dropped = QtCore.Signal(list)
 
     @staticmethod
-    def _image_paths(mime_data: QtCore.QMimeData) -> List[str]:
+    def _image_paths(mime_data: QtCore.QMimeData) -> list[str]:
         paths = [url.toLocalFile() for url in mime_data.urls()]
         return [path for path in paths if path.lower().endswith(IMAGE_SUFFIXES)]
 
@@ -48,9 +46,8 @@ class AsciiDocTextEdit(QtWidgets.QPlainTextEdit):
 
 
 class EditPage(QtWidgets.QWidget):
-    """
-    Editor widget for AsciiDoc files with integrated Git support.
-    
+    """Editor widget for AsciiDoc files with integrated Git support.
+
     Signals:
         ascii_file_changed: Emitted when file is saved (str: filename)
         project_data_changed: Emitted when project data changes (dict)
@@ -59,6 +56,7 @@ class EditPage(QtWidgets.QWidget):
         show_commits_requested: Emitted when user wants to see commits
         show_history_requested: Emitted when user wants the file history (str: filename)
     """
+
     ascii_file_changed = QtCore.Signal(str)
     project_data_changed = QtCore.Signal(dict)
     project_new_file = QtCore.Signal(str)
@@ -66,14 +64,14 @@ class EditPage(QtWidgets.QWidget):
     show_commits_requested = QtCore.Signal()
     show_history_requested = QtCore.Signal(str)
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
 
         # Data
-        self.project_data: Optional[Dict] = None
-        self.project_name: Optional[str] = None
-        self.file_name: Optional[str] = None
-        self.file_list: List[str] = []
+        self.project_data: dict[str, Any] = {}
+        self.project_name = ""
+        self.file_name = ""
+        self.file_list: list[str] = []
         self.changed = False
 
         # UI
@@ -85,26 +83,19 @@ class EditPage(QtWidgets.QWidget):
 
         # Settings
         self.setLayout(main_layout)
-        self.text_field.setLineWrapMode(
-            QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap
-        )
+        self.text_field.setLineWrapMode(QtWidgets.QPlainTextEdit.LineWrapMode.NoWrap)
         self.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal)
 
         # Signals
         self.text_field.textChanged.connect(self.on_text_changed)
 
         # Shortcuts
-        QtGui.QShortcut(
-            QtGui.QKeySequence("Ctrl+S"), self
-        ).activated.connect(self.on_save_changes)
-        QtGui.QShortcut(
-            QtGui.QKeySequence("ESC"), self
-        ).activated.connect(self.close)
+        QtGui.QShortcut(QtGui.QKeySequence("Ctrl+S"), self).activated.connect(self.on_save_changes)
+        QtGui.QShortcut(QtGui.QKeySequence("ESC"), self).activated.connect(self.close)
 
-    def set_geometry(self, geometry: tuple) -> None:
-        """
-        Set window geometry.
-        
+    def set_geometry(self, geometry: tuple[int, int, int, int]) -> None:
+        """Set window geometry.
+
         Args:
             geometry: Tuple of (x, y, width, height)
         """
@@ -112,9 +103,8 @@ class EditPage(QtWidgets.QWidget):
         self.setGeometry(geometry[0], geometry[1], geometry[2], geometry[3])
 
     def _init_format_field(self) -> QtWidgets.QWidget:
-        """
-        Initialize the toolbar with format and action buttons.
-        
+        """Initialize the toolbar with format and action buttons.
+
         Returns:
             Widget containing the toolbar
         """
@@ -132,7 +122,7 @@ class EditPage(QtWidgets.QWidget):
         open_git_btn = QtWidgets.QPushButton("Commits")
         format_layout.addWidget(open_git_btn, 0, 1)
         open_git_btn.clicked.connect(self.on_open_git)
-        
+
         # History button
         history_btn = QtWidgets.QPushButton("📜")
         history_btn.setToolTip("<b>Show the version history of this file</b>")
@@ -166,16 +156,15 @@ class EditPage(QtWidgets.QWidget):
         """Discard unsaved changes and reload original content."""
         if not self.changed:
             return
-            
+
         reply = QtWidgets.QMessageBox.question(
-            self, 
+            self,
             "Discard changes",
             "Do you really want to discard your changes?",
-            QtWidgets.QMessageBox.StandardButton.Yes | 
+            QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No,
             QtWidgets.QMessageBox.StandardButton.No,
-            QtWidgets.QMessageBox.StandardButton.No
         )
-        
+
         if reply == QtWidgets.QMessageBox.StandardButton.Yes:
             logger.info("Discarding changes")
             self.text_field.clear()
@@ -186,14 +175,12 @@ class EditPage(QtWidgets.QWidget):
     def on_show_docs(self) -> None:
         """Show dialog to select and insert link to internal document."""
         logger.info("Show docs clicked")
-        
-        selected_file = docbrowser.DocBrowserDialog.get_selected_file(
-            self.file_list, self
-        )
-        
+
+        selected_file = docbrowser.DocBrowserDialog.get_selected_file(self.file_list, self)
+
         if not selected_file:
             return
-            
+
         try:
             # Calculate relative path from current file to selected file
             current_dir = str(pathlib.Path(self.file_name).parent)
@@ -202,7 +189,7 @@ class EditPage(QtWidgets.QWidget):
             current_dir = "."
 
         relative_link_path = os.path.relpath(selected_file, current_dir)
-        relative_link_path = relative_link_path.replace(os.path.sep, '/')
+        relative_link_path = relative_link_path.replace(os.path.sep, "/")
 
         link_text = f"link:{relative_link_path}[]"
         self.text_field.insertPlainText(link_text)
@@ -219,61 +206,49 @@ class EditPage(QtWidgets.QWidget):
         if self.file_name:
             self.show_history_requested.emit(self.file_name)
         else:
-            QtWidgets.QMessageBox.warning(
-                self, "Error", "No file loaded"
-            )
+            QtWidgets.QMessageBox.warning(self, "Error", "No file loaded")
 
     def on_upload(self) -> None:
         """Upload a file to the project directory."""
         logger.info("Upload clicked")
-        
+
         # Determine import directory
-        import_dir = os.path.expanduser("~")
-        if os.name in ["nt", "windows"]:
-            import_dir = os.path.join(import_dir, "Downloads")
-        else:
-            import_dir = os.path.join(import_dir, "Downloads")
-            
-        import_dir = self.project_data.get("import_dir", import_dir)
-        
+        import_dir = self.project_data.get("import_dir", str(pathlib.Path.home() / "Downloads"))
+
         # Select file to upload
         import_file_tuple = QtWidgets.QFileDialog.getOpenFileName(
             self, "Import file", import_dir, "*"
         )
-        
+
         if not import_file_tuple or not import_file_tuple[0]:
             logger.warning("No file selected for upload")
             return
-            
-        import_file = import_file_tuple[0]
-        file_name = os.path.basename(import_file)
-        import_dir = os.path.dirname(import_file)
-        
+
+        import_file = pathlib.Path(import_file_tuple[0])
+
         # Update import directory in project data
-        self.project_data.update({"import_dir": import_dir})
+        self.project_data.update({"import_dir": str(import_file.parent)})
         self.project_data_changed.emit(self.project_data)
-        
+
         # Get project path
         copy_dir = self.project_data.get("path")
         if not copy_dir:
             logger.error("No project path set")
-            QtWidgets.QMessageBox.critical(
-                self, "Error", "No project path set"
-            )
+            QtWidgets.QMessageBox.critical(self, "Error", "No project path set")
             return
-            
+
         # Select target location
-        default_target = os.path.join(copy_dir, file_name)
+        default_target = str(pathlib.Path(copy_dir) / import_file.name)
         copy_file_tuple = QtWidgets.QFileDialog.getSaveFileName(
             self, "Save file to project path", default_target, "*"
         )
-        
+
         if not copy_file_tuple or not copy_file_tuple[0]:
             logger.warning("No target location selected")
             return
-            
+
         copy_file = copy_file_tuple[0]
-        
+
         try:
             target_path = pathlib.Path(copy_file).resolve()
             project_path = pathlib.Path(copy_dir).resolve()
@@ -281,48 +256,41 @@ class EditPage(QtWidgets.QWidget):
             # Ensure target is within project directory
             relative_path = target_path.relative_to(project_path)
             file_name_for_git = str(relative_path)
-            
+
             # Create target directory if needed
             target_path.parent.mkdir(parents=True, exist_ok=True)
 
             # Copy file
-            if pathlib.Path(import_file).resolve() != target_path:
+            if import_file.resolve() != target_path:
                 shutil.copy(import_file, target_path)
             logger.info(f"File {import_file} copied to {target_path}")
-            
+
             # Notify about new file
             self.project_new_file.emit(file_name_for_git)
-            
+
         except ValueError:
             logger.error(f"Error: Target file {copy_file} not in project path {copy_dir}")
             QtWidgets.QMessageBox.warning(
-                self, 
-                "Invalid path",
-                "The file must be saved inside the project directory."
+                self, "Invalid path", "The file must be saved inside the project directory."
             )
         except Exception as e:
             logger.error(f"Error during file upload: {e}")
-            QtWidgets.QMessageBox.critical(
-                self, "Error", f"File upload failed: {e}"
-            )
+            QtWidgets.QMessageBox.critical(self, "Error", f"File upload failed: {e}")
 
     def on_click_info(self) -> None:
         """Open AsciiDoc syntax reference in browser."""
         logger.info("Info clicked")
-        
-        url = QtCore.QUrl(
-            "https://docs.asciidoctor.org/asciidoc/latest/syntax-quick-reference/"
-        )
-        
+
+        url = QtCore.QUrl("https://docs.asciidoctor.org/asciidoc/latest/syntax-quick-reference/")
+
         reply = QtWidgets.QMessageBox.question(
-            self, 
+            self,
             "Syntax Information",
             f"Open AsciiDoc Quick Reference {url.toString()}",
-            QtWidgets.QMessageBox.StandardButton.Yes | 
+            QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No,
             QtWidgets.QMessageBox.StandardButton.No,
-            QtWidgets.QMessageBox.StandardButton.No
         )
-        
+
         if reply == QtWidgets.QMessageBox.StandardButton.Yes:
             logger.debug("Opening link in external browser")
             QtGui.QDesktopServices.openUrl(url)
@@ -336,66 +304,53 @@ class EditPage(QtWidgets.QWidget):
         """Save changes to file and validate AsciiDoc syntax."""
         if not self.changed:
             return
-            
+
         if not self.project_data or not self.file_name:
             logger.error("Cannot save: missing project data or filename")
-            QtWidgets.QMessageBox.warning(
-                self, "Error", "No project data or file name available"
-            )
+            QtWidgets.QMessageBox.warning(self, "Error", "No project data or file name available")
             return
-            
-        text_file_path = os.path.join(
-            self.project_data.get("path", ""), 
-            self.file_name
-        )
+
+        text_file_path = pathlib.Path(self.project_data.get("path", "")) / self.file_name
         logger.debug(f"Saving changes to {text_file_path}")
-        
+
         text = self.text_field.toPlainText()
-        
+
         # Validate AsciiDoc syntax
         try:
             notehelper.text_2_html(text)
             logger.debug("AsciiDoc syntax validation successful")
         except Exception as e:
             logger.error(f"AsciiDoc syntax error: {e}")
-            QtWidgets.QMessageBox.warning(
-                self, 
-                "AsciiDoc error",
-                f"AsciiDoc syntax error:\n\n{e}"
-            )
+            QtWidgets.QMessageBox.warning(self, "AsciiDoc error", f"AsciiDoc syntax error:\n\n{e}")
             return
-        
+
         # Write file
         try:
-            with open(text_file_path, "w", encoding="utf-8") as text_file:
-                text_file.write(text)
+            text_file_path.write_text(text, encoding="utf-8")
             logger.info(f"File saved: {text_file_path}")
         except Exception as e:
             logger.error(f"Error writing file: {e}")
-            QtWidgets.QMessageBox.critical(
-                self, "Error", f"Could not save:\n\n{e}"
-            )
+            QtWidgets.QMessageBox.critical(self, "Error", f"Could not save:\n\n{e}")
             return
-            
+
         self.changed = False
         self.ascii_file_changed.emit(self.file_name)
 
     def load_document(
-        self, 
-        project_data: Dict, 
-        project_name: str, 
-        file_name: str, 
-        file_list: List[str] = None
+        self,
+        project_data: dict[str, Any],
+        project_name: str,
+        file_name: str,
+        file_list: list[str] | None = None,
     ) -> None:
-        """
-        Load a document into the editor.
-        
+        """Load a document into the editor.
+
         Args:
             project_data: Project configuration dict
             project_name: Name of the project
             file_name: Relative path to the file
             file_list: List of all files in project (for doc browser)
-            
+
         Raises:
             TypeError: If required parameters are missing
         """
@@ -412,21 +367,20 @@ class EditPage(QtWidgets.QWidget):
         self.file_list = file_list or []
 
         logger.info(f"Editing {file_name} from project {project_name}")
-        self.setWindowTitle(f'Notedit {file_name}')
+        self.setWindowTitle(f"Notedit {file_name}")
 
         self.load_content()
         logger.info("Edit window loaded document")
 
     def _read_file_safely(self, path: pathlib.Path) -> str:
-        """
-        Safely read a text file with encoding fallback.
-        
+        """Safely read a text file with encoding fallback.
+
         Args:
             path: Path to file
-            
+
         Returns:
             File content as string
-            
+
         Raises:
             FileNotFoundError: If file doesn't exist
         """
@@ -442,18 +396,15 @@ class EditPage(QtWidgets.QWidget):
             with path.open("r", encoding="latin-1", errors="replace") as f:
                 return f.read()
 
-    def on_images_dropped(self, file_paths: List[str]) -> None:
-        """
-        Copy dropped images into the project and link them.
+    def on_images_dropped(self, file_paths: list[str]) -> None:
+        """Copy dropped images into the project and link them.
 
         Args:
             file_paths: Local paths of the images
         """
         if not self.project_data or not self.file_name:
             QtWidgets.QMessageBox.warning(
-                self,
-                "Error",
-                "No project loaded. Please open a document first."
+                self, "Error", "No project loaded. Please open a document first."
             )
             return
 
@@ -462,91 +413,84 @@ class EditPage(QtWidgets.QWidget):
                 self._handle_image_drop(file_path)
             except Exception as e:
                 logger.error(f"Error handling dropped image: {e}")
-                QtWidgets.QMessageBox.critical(
-                    self,
-                    "Error",
-                    f"Could not process the image:\n{e}"
-                )
+                QtWidgets.QMessageBox.critical(self, "Error", f"Could not process the image:\n{e}")
 
     def _handle_image_drop(self, source_file_path: str) -> None:
-        """
-        Handle dropped image file.
-        
+        """Handle dropped image file.
+
         Args:
             source_file_path: Path to the dropped image file
         """
         import_file = pathlib.Path(source_file_path)
         file_name = import_file.name
-        
+
         # Get project path
         project_path_str = self.project_data.get("path")
         if not project_path_str:
             logger.error("No project path set")
             return
-        
+
         project_path = pathlib.Path(project_path_str)
-        
+
         # Suggest saving in the same directory as the current file
         current_file_path = project_path / self.file_name
         current_file_dir = current_file_path.parent
         suggested_target = current_file_dir / file_name
-        
+
         # Show save dialog
         target_file_tuple = QtWidgets.QFileDialog.getSaveFileName(
             self,
             "Save image",
             str(suggested_target),
-            "Images (*.png *.jpg *.jpeg *.gif *.bmp *.svg);;All Files (*)"
+            "Images (*.png *.jpg *.jpeg *.gif *.bmp *.svg);;All Files (*)",
         )
-        
+
         if not target_file_tuple or not target_file_tuple[0]:
             logger.info("User cancelled image save")
             return
-        
+
         target_file_path = pathlib.Path(target_file_tuple[0])
-        
+
         try:
             # Resolve paths for security check
             target_resolved = target_file_path.resolve()
             project_resolved = project_path.resolve()
-            
+
             # Ensure target is within project
             relative_path = target_resolved.relative_to(project_resolved)
-            
+
             # Create target directory
             target_resolved.parent.mkdir(parents=True, exist_ok=True)
-            
+
             # Copy the image
             if import_file.resolve() != target_resolved:
                 shutil.copy(import_file, target_resolved)
             logger.info(f"Image copied to {target_resolved}")
-            
+
             # Link is relative to the current document, always with forward slashes
             document_dir = (project_resolved / self.file_name).parent
-            relative_image_path_str = os.path.relpath(
-                target_resolved, document_dir
-            ).replace(os.path.sep, '/')
+            relative_image_path_str = os.path.relpath(target_resolved, document_dir).replace(
+                os.path.sep, "/"
+            )
 
             # Create AsciiDoc image link
             image_link = f"image:{relative_image_path_str}[]"
-            
+
             # Insert at cursor position
             cursor = self.text_field.textCursor()
             cursor.insertText(image_link)
             self.text_field.setTextCursor(cursor)
             self.text_field.setFocus()
-            
+
             # Notify about new file for git
             self.project_new_file.emit(str(relative_path))
-            
+
             logger.info(f"Inserted image link: {image_link}")
-            
+
         except ValueError:
             logger.error(f"Target path {target_file_path} outside project")
             QtWidgets.QMessageBox.warning(
-                self,
-                "Invalid path",
-                "The image must be saved inside the project directory."
+                self, "Invalid path", "The image must be saved inside the project directory."
             )
         except Exception as e:
             logger.error(f"Error copying image: {e}")
@@ -556,9 +500,7 @@ class EditPage(QtWidgets.QWidget):
         """Load file content into editor."""
         if not self.project_data or not self.file_name:
             logger.error("load_content called without valid project data or filename")
-            self.text_field.setPlainText(
-                "== ERROR ==\nInvalid project data or file name."
-            )
+            self.text_field.setPlainText("== ERROR ==\nInvalid project data or file name.")
             return
 
         project_path = pathlib.Path(self.project_data.get("path", ""))
@@ -581,36 +523,29 @@ class EditPage(QtWidgets.QWidget):
             self.text_field.setFocus()
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
-        """
-        Handle window close event.
-        
+        """Handle window close event.
+
         Args:
             event: Close event
         """
         logger.info("Trying to close window")
-        
+
         # Save geometry
         geometry = self.geometry().getRect()
         self.geometry_update.emit(geometry)
-        
+
         # Check for unsaved changes
         if self.changed:
             msg_box = QtWidgets.QMessageBox(self)
             msg_box.setText("Do you want to save your changes?")
 
-            yes_btn = msg_box.addButton(
-                QtWidgets.QMessageBox.StandardButton.Yes
-            )
+            yes_btn = msg_box.addButton(QtWidgets.QMessageBox.StandardButton.Yes)
             yes_btn.setText("Save")
-            
-            no_btn = msg_box.addButton(
-                QtWidgets.QMessageBox.StandardButton.No
-            )
+
+            no_btn = msg_box.addButton(QtWidgets.QMessageBox.StandardButton.No)
             no_btn.setText("Don't save")
 
-            cancel_btn = msg_box.addButton(
-                QtWidgets.QMessageBox.StandardButton.Cancel
-            )
+            cancel_btn = msg_box.addButton(QtWidgets.QMessageBox.StandardButton.Cancel)
             cancel_btn.setText("Cancel")
 
             msg_box.setDefaultButton(yes_btn)
@@ -630,22 +565,3 @@ class EditPage(QtWidgets.QWidget):
                 event.ignore()
                 return
         event.accept()
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
-    logger.info("Testing EditPage...")
-
-    app = QtWidgets.QApplication(sys.argv)
-    
-    test_project_data = {
-        "path": "/tmp/test_notebook",
-        "create_date": 1734897219.1147738,
-        "last_ascii_file": "index.asciidoc"
-    }
-    
-    ex = EditPage()
-    ex.load_document(test_project_data, "test1", "index.asciidoc")
-    ex.show()
-    
-    sys.exit(app.exec())

@@ -1,0 +1,97 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "vaultnotebook"
+version = "0.3.0.dev0"
+description = "Desktop wiki for your own notes, based on AsciiDoc and git"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.md", "vaultnotebook/data/d3.LICENSE"]
+authors = [{ name = "ecki" }]
+keywords = ["asciidoc", "git", "notes", "wiki"]
+classifiers = [
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: End Users/Desktop",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Office/Business",
+]
+dependencies = [
+    "asciidoc~=10.2.1",
+    "GitPython~=3.1.43",
+    "PySide6~=6.12.1",
+]
+
+[project.urls]
+Repository = "https://github.com/vaultecki/py-vault-notebook"
+Changelog = "https://github.com/vaultecki/py-vault-notebook/blob/main/CHANGELOG.md"
+
+[project.gui-scripts]
+vaultnotebook = "vaultnotebook.main:run"
+
+[dependency-groups]
+dev = ["mypy~=2.5", "pytest~=9.0", "ruff~=0.17.8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["vaultnotebook"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/vaultnotebook", "/tests", "/CHANGELOG.md", "/THIRD_PARTY_LICENSES.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+allowed-confusables = ["ℹ", "›"]
+select = [
+    "ANN", # type annotations
+    "B",   # likely bugs
+    "C4",  # comprehensions
+    "D",   # docstrings
+    "E", "F", "W",
+    "I",   # import order
+    "LOG",
+    "N",   # naming
+    "PL",
+    "PTH", # pathlib
+    "RUF",
+    "S",   # security
+    "SIM",
+    "UP",  # current Python syntax
+]
+ignore = [
+    "D107", # __init__ is described by its class
+    "PLR0904", "PLR0911", "PLR0912", "PLR0913", "PLR0915", # size limits
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.pep8-naming]
+# Methods that Qt calls by name
+extend-ignore-names = [
+    "acceptNavigationRequest", "canInsertFromMimeData", "closeEvent", "insertFromMimeData",
+    "isMainFrame",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ANN", "D", "PLR2004", "S"]
+"vaultnotebook/graphview.py" = ["E501"] # HTML
+"vaultnotebook/templates.py" = ["W291"] # "* " is an empty list item
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+packages = ["vaultnotebook"]
+
+[[tool.mypy.overrides]]
+module = "asciidoc"
+ignore_missing_imports = true

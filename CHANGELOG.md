@@ -1,11 +1,19 @@
 # Changelog - VaultNotebook
 
-## Unreleased
+## Version 0.4.1 - 2026-12-28
+
+### Security
+- Opening or saving a page could run commands and read other files if the page contained certain
+  AsciiDoc macros (`sys`, `eval`, `ifeval`, `include`, filters). These are blocked now.
+  **Please update**, above all if you open notes that other people can change
+- Scripts in pages and in HTML and SVG files of a project no longer run. They could read local files
+- The Flatpak can read `~/.ssh`, but no longer change it
 
 ### Added
 - The source code of pciutils (GPL), which is part of the Flatpak, is attached to every release
 
 ### Fixed
+- Code blocks were empty if the program `source-highlight` was missing, for example in the Flatpak
 - Tests failed if git was set up with `GIT_CONFIG_GLOBAL` and another default branch than `main`
 
 ## Version 0.4.0 - 2026-12-28

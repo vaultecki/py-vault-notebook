@@ -447,3 +447,65 @@ def test_editor_asks_before_replacing_a_newer_version(window, tmp_path, monkeypa
     editor.on_save_changes()
     assert page.read_text() == "== Again\n"
     assert len(boxes) == 2
+
+
+EVIL = "<script>document.title = 'evil'</script><img src=x onerror=\"document.title = 'evil'\">"
+
+
+def test_scripts_in_notes_do_not_run(window, tmp_path):
+    (tmp_path / "vault/evil.adoc").write_text(
+        f"= Evil\n:toc:\n:description: \"><script>document.title = 'evil'</script>\n\n"
+        f"++++\n{EVIL}\n++++\n\n== One\n\nText footnote:[Note]\n"
+    )
+    window.pages.load_page("evil.adoc")
+    assert wait_until(lambda: heading(window) == "Evil")
+    # The scripts of the app run: table of contents and footnotes
+    entries = "document.querySelectorAll('#toc a').length"
+    assert wait_until(lambda: js(window, entries) == 1)
+    assert wait_until(
+        lambda: "Note" in js(window, "document.querySelector('#footnotes').innerText")
+    )
+    wait_until(lambda: False, 300)
+    assert js(window, "document.title") != "evil"
+
+
+@pytest.mark.parametrize("name", ["evil.html", "evil.svg"])
+def test_scripts_in_project_files_do_not_run(window, tmp_path, name):
+    svg = 'xmlns="http://www.w3.org/2000/svg"'
+    text = f"<svg {svg}><title>start</title><script>document.title = 'evil'</script></svg>"
+    if name.endswith("html"):
+        text = f"<title>start</title>{EVIL}"
+    (tmp_path / "vault" / name).write_text(text)
+    page = window.pages.web_page
+    for _ in range(2):
+        window.pages.load_page(name)
+        assert wait_until(lambda: page.url().fileName() == name)
+        wait_until(lambda: False, 400)
+        assert "evil" not in page.title().replace(name, "")
+        window.pages.load_page("sub/a.adoc")
+        assert wait_until(lambda: heading(window) == "PageA")
+        # Back to the file: still no scripts
+        window.pages.go_back()
+        assert wait_until(lambda: page.url().fileName() == name)
+        wait_until(lambda: False, 400)
+        assert "evil" not in page.title().replace(name, "")
+
+
+def test_notes_cannot_open_other_pages_on_their_own(window, tmp_path):
+    (tmp_path / "vault/target.html").write_text("<title>target</title>")
+    refresh = f'<meta http-equiv="refresh" content="0;url=file://{tmp_path}/vault/target.html">'
+    (tmp_path / "vault/evil.adoc").write_text(f"== Evil\n\n++++\n{refresh}\n++++\n")
+    window.pages.load_page("evil.adoc")
+    assert wait_until(lambda: heading(window) == "Evil")
+    assert not wait_until(lambda: window.pages.web_page.url().fileName() != "evil.adoc", 1500)
+
+
+def test_graph_still_works_after_a_click(window, monkeypatch):
+    window.pages.show_graph()
+    circles = "document.querySelectorAll('circle').length"
+    assert wait_until(lambda: js(window, circles) == 4)
+    clicked = []
+    monkeypatch.setattr(window.pages, "load_page", clicked.append)
+    js(window, "openPage('sub/b.adoc')")
+    assert wait_until(lambda: clicked)
+    assert js(window, circles) == 4

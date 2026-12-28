@@ -175,7 +175,8 @@ git push -u origin HEAD
 ----
 
 Access to the server is handled by git. VaultNotebook does not ask for passwords,
-so set up an SSH key or a credential helper first. If `git push` works in a
+so set up an SSH key or a credential helper first. Connect to a new server once in a
+terminal to confirm its key. If `git push` works in a
 terminal without a question, it works in VaultNotebook.
 
 === Setting up another computer
@@ -252,6 +253,13 @@ The settings are in `~/.config/ThaNote/config.json`, on Windows in
 `%LOCALAPPDATA%\ThaNote\config.json`. They contain the list of projects and the
 window positions. To remove a project from the list, close VaultNotebook and
 delete its entry there. The notes themselves are not deleted.
+
+[[security]]
+== Safety of pages
+
+Showing a page never runs anything from it. For this reason some features of AsciiDoc
+do not work: macros that run commands or code, filters such as `graphviz`, including
+other files, and scripts in embedded HTML.
 
 [[problems]]
 == Solving problems

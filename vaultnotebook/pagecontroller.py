@@ -50,7 +50,8 @@ class NotebookPage(QtWebEngineCore.QWebEnginePage):
             True to allow navigation, False to block it
         """
         url = QtCore.QUrl(url)
-        if _type == QtWebEngineCore.QWebEnginePage.NavigationType.NavigationTypeLinkClicked:
+        types = QtWebEngineCore.QWebEnginePage.NavigationType
+        if _type == types.NavigationTypeLinkClicked:
             logger.debug(f"URL clicked: {url.toString()}")
 
             if not url.isValid() or url.isEmpty():
@@ -70,6 +71,22 @@ class NotebookPage(QtWebEngineCore.QWebEnginePage):
             self.nav_link_clicked_external_signal.emit(url)
             return False
 
+        allowed = (
+            types.NavigationTypeTyped,
+            types.NavigationTypeBackForward,
+            types.NavigationTypeReload,
+        )
+        if _type not in allowed:
+            logger.warning(f"Blocked a page from opening {url.scheme()} on its own")
+            return False
+        if isMainFrame:
+            # Pages made by the app (setHtml) have a data URL and protect themselves, see
+            # converter.py. HTML and SVG files of a project must not run scripts at all:
+            # they could read other local files.
+            self.settings().setAttribute(
+                QtWebEngineCore.QWebEngineSettings.WebAttribute.JavascriptEnabled,
+                url.scheme() == "data",
+            )
         return super().acceptNavigationRequest(url, _type, isMainFrame)
 
 

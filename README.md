@@ -38,8 +38,12 @@ flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/fl
 flatpak install --user ./VaultNotebook-*.flatpak
 ```
 
-The package can access your home folder, which includes your git settings and SSH
-keys. For a project outside of it, for example on another drive, allow the folder:
+The package can access your home folder. It can read your SSH keys, but not change
+anything in `~/.ssh`. So connect once to a new git server in a terminal, for example
+with `ssh -T git@github.com`, to confirm its key.
+
+For a project outside of your home folder, for example on another drive, allow the
+folder:
 
 ```bash
 flatpak override --user --filesystem=/path/to/folder io.github.vaultecki.VaultNotebook
@@ -168,7 +172,7 @@ The tests need no display and use neither your settings nor your notes.
 | `newfiledialog.py` | Dialog for new pages |
 | `editpage.py` | Editor |
 | `notegit.py` | Git access, sync in a background thread |
-| `converter.py` | AsciiDoc conversion |
+| `converter.py`, `safeasciidoc.py` | AsciiDoc conversion without running anything from a page |
 | `search.py`, `textcache.py` | Search and its cache |
 | `links.py` | Finding and resolving links |
 | `wikipages.py` | Maintenance page, folder overview |

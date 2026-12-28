@@ -111,6 +111,17 @@ jobs:
           dbus-run-session flatpak run --cwd="$HOME/package-test" --command=python3 \
             --env=PYTHONPATH="$HOME/package-test/tools" --env=QT_QPA_PLATFORM=offscreen \
             "$APP_ID" -m pytest -p no:cacheprovider tests
+      - name: Check that the SSH settings are read-only
+        run: |
+          mkdir -p ~/.ssh
+          echo "# test" >> ~/.ssh/config
+          flatpak run --command=sh "$APP_ID" -c '
+            set -e
+            grep -q "# test" ~/.ssh/config
+            touch ~/writable
+            if echo x 2>/dev/null >> ~/.ssh/config; then echo "config is writable"; exit 1; fi
+            if touch ~/.ssh/new 2>/dev/null; then echo "folder is writable"; exit 1; fi
+          '
       - name: Start the app
         run: |
           flatpak run --command=git "$APP_ID" --version

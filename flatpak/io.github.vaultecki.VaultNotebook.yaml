@@ -20,6 +20,8 @@ finish-args:
   - --device=dri
   # Projects are folders chosen by the user. git also needs ~/.gitconfig and ~/.ssh
   - --filesystem=home
+  # Reading the keys is enough. Nothing can add keys or change the settings of ssh
+  - --filesystem=~/.ssh:ro
   - --socket=ssh-auth
 
 build-options:

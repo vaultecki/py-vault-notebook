@@ -1,0 +1,96 @@
+# Copyright 2026 ecki
+# SPDX-License-Identifier: Apache-2.0
+
+# ruff: noqa: UP031 - the texts are full of braces
+
+"""Showing a page must not run programs or read other files."""
+
+import re
+import shutil
+
+import pytest
+
+from vaultnotebook import converter, safeasciidoc
+
+RUN = "touch {folder}/executed"
+PYTHON = "__import__('os').system('touch {folder}/executed')"
+ATTACKS = {
+    "sys": "x {{sys:%s}} y" % RUN,
+    "sys2": "x {{sys2:%s}} y" % RUN,
+    "sys3": "x {{sys3:%s}} y" % RUN,
+    "sys block": "sys::[%s]" % RUN,
+    "eval": "x {{eval:%s}} y" % PYTHON,
+    "eval3": "x {{eval3:%s}} y" % PYTHON,
+    "eval block": "eval::[%s]" % PYTHON,
+    "ifeval": "ifeval::[%s]\nx\nendif::[]" % PYTHON,
+    "attribute": ":a: {{sys:%s}}\n\n{{a}}" % RUN,
+    "set": "{{set:a:{{sys:%s}}}}{{a}}" % RUN,
+    "filter": '[filter="%s"]\n----\nx\n----' % RUN,
+    "filter paragraph": '[filter="%s"]\nx' % RUN,
+    "filter table": '[filter="%s"]\n|===\n|x\n|===' % RUN,
+    "language": '[source,"python; %s"]\n----\nx\n----' % RUN,
+    "source option": '[source,python,args="; %s"]\n----\nx\n----' % RUN,
+    "graphviz": '["graphviz","x.png; %s"]\n----\ndigraph{{a}}\n----' % RUN,
+    "template": '= T\n:source-highlighter: "+%s+"\n:footer-style: "+%s+"\n\nx' % (PYTHON, PYTHON),
+    "cell": "|===\na|sys::[%s]\n\n{{sys:%s}}\n|===" % (RUN, RUN),
+    "data uri": ':data-uri:\n\nimage::x"; %s; "[]' % RUN,
+    "include": "include::{folder}/secret.txt[]",
+    "include1": "include1::{folder}/secret.txt[]",
+    "include lines": 'include::{folder}/secret.txt[lines="1..2"]',
+    "include attribute": "{{include:{folder}/secret.txt}}",
+    "include cell": "|===\na|include::{folder}/secret.txt[]\n|===",
+    "stylesheet": "= T\n:stylesheet: {folder}/secret.txt\n\nx",
+    "docinfo": "= T\n:docinfo1:\n:docdir: {folder}\n\nx",
+    "theme": "= T\n:themedir: {folder}\n:theme: secret\n\nx",
+    "conf": "= T\n:conf-files: {folder}/evil.conf\n\nx",
+}
+
+
+@pytest.mark.parametrize("name", ATTACKS)
+def test_nothing_is_executed_or_read(name, tmp_path):
+    for file in ("secret.txt", "secret.css", "docinfo.html"):
+        (tmp_path / file).write_text("TOP-SECRET")
+    (tmp_path / "evil.conf").write_text("[attributes]\nx=TOP-SECRET\n[footer]\nTOP-SECRET\n")
+    page = converter.text_2_html(ATTACKS[name].format(folder=tmp_path))
+    assert "<body" in page
+    assert not (tmp_path / "executed").exists()
+    assert "TOP-SECRET" not in page
+
+
+def body(text):
+    page = converter.text_2_html(text)
+    return re.sub(r"<[^>]+>", "", page[page.index("<body") :])
+
+
+def test_harmless_features_still_work():
+    assert "1 2 x y" in body("{counter:a} {counter:a} {counter:b:x} {counter:b}")
+    text = 'ifeval::[{level} > 2]\nshown\nendif::[]\nifeval::["a" == "b"]\nhidden\nendif::[]'
+    assert "shown" in body(":level: 3\n\n" + text)
+    assert "hidden" not in body(":level: 3\n\n" + text)
+
+
+def test_cells_in_asciidoc_format():
+    page = converter.text_2_html("|===\na|* one\n* zwö\n|===")
+    assert page.count("<li>") == 2
+    assert "zwö" in page
+
+
+@pytest.mark.parametrize("installed", [True, False])
+def test_source_code_is_shown(monkeypatch, installed):
+    if not installed:
+        monkeypatch.setattr(shutil, "which", lambda name: None)
+    assert "if a &lt; b:" in body("[source,python]\n----\nif a < b:\n----")
+
+
+def test_page_starts_with_the_policy():
+    page = converter.text_2_html('= T\n:lang: x"><script>1</script>\n\nx')
+    nonce = re.search(r"script-src 'nonce-([\w-]+)'", page)[1]
+    assert page.index("Content-Security-Policy") < page.index("<html")
+    assert page.count(nonce) == 2
+    assert nonce not in converter.text_2_html("x")
+
+
+def test_only_simple_expressions_are_evaluated():
+    assert safeasciidoc._evaluate("'a' == 'a' and not 1 > 2") is True
+    for expression in ("open('/etc/passwd')", "[].__class__", "9**9**9", "(", "x"):
+        assert safeasciidoc._evaluate(expression) is False

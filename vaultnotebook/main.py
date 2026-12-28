@@ -22,13 +22,15 @@ from PySide6 import QtCore, QtGui, QtWebEngineCore, QtWebEngineWidgets, QtWidget
 from vaultnotebook import (
     commitbrowser,
     configfile,
+    converter,
     editpage,
     gitconfig,
     graphview,
     historyviewer,
     notegit,
-    notehelper,
+    search,
     templates,
+    wikipages,
 )
 
 logger = logging.getLogger(__name__)
@@ -661,10 +663,10 @@ class Notebook(QtWidgets.QMainWindow):
             file_list = self.repo.list_all_files()
 
             # Generate special page content
-            special_content = notehelper.generate_special_page(file_list, project_path)
+            special_content = wikipages.generate_special_page(file_list, project_path)
 
             # Convert to HTML
-            html_text = notehelper.text_2_html(special_content)
+            html_text = converter.text_2_html(special_content)
 
             # Display in web view
             base_url = QtCore.QUrl.fromLocalFile(project_path + os.path.sep)
@@ -715,7 +717,7 @@ class Notebook(QtWidgets.QMainWindow):
     def on_show_manual(self) -> None:
         """Show the manual that comes with the application."""
         logger.info("Showing the manual")
-        html_text = notehelper.text_2_html(MANUAL_FILE.read_text(encoding="utf-8"))
+        html_text = converter.text_2_html(MANUAL_FILE.read_text(encoding="utf-8"))
         self.web_page.setHtml(html_text, QtCore.QUrl.fromLocalFile(str(MANUAL_FILE)))
 
     def on_search_local(self) -> None:
@@ -751,8 +753,8 @@ class Notebook(QtWidgets.QMainWindow):
         # Perform search
         try:
             file_list = self.repo.list_all_files()
-            search_result = notehelper.search_files(search_text, file_list, project_path)
-            html_text = notehelper.text_2_html(search_result)
+            search_result = search.search_files(search_text, file_list, project_path)
+            html_text = converter.text_2_html(search_result)
             self.web_page.setHtml(html_text, base_url)
         except Exception as e:
             logger.error(f"Search error: {e}")
@@ -849,7 +851,7 @@ class Notebook(QtWidgets.QMainWindow):
                 return
 
             try:
-                html_text = notehelper.text_2_html(text_in)
+                html_text = converter.text_2_html(text_in)
                 self.web_page.setHtml(html_text, base_url)
             except Exception as e:
                 logger.error(f"Error converting to HTML: {e}")
@@ -1108,7 +1110,7 @@ class Notebook(QtWidgets.QMainWindow):
                 return
 
         files = self.repo.list_all_files() if self.repo else []
-        html_text = notehelper.text_2_html(notehelper.generate_folder_page(folder, files))
+        html_text = converter.text_2_html(wikipages.generate_folder_page(folder, files))
         base_url = QtCore.QUrl.fromLocalFile(str(folder_path) + "/")
         self.web_page.setHtml(html_text, base_url)
 

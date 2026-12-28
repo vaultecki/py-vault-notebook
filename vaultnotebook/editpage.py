@@ -11,7 +11,7 @@ from typing import Any
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from vaultnotebook import docbrowser, notehelper
+from vaultnotebook import converter, docbrowser
 
 logger = logging.getLogger(__name__)
 
@@ -317,7 +317,7 @@ class EditPage(QtWidgets.QWidget):
 
         # Validate AsciiDoc syntax
         try:
-            notehelper.text_2_html(text)
+            converter.text_2_html(text)
             logger.debug("AsciiDoc syntax validation successful")
         except Exception as e:
             logger.error(f"AsciiDoc syntax error: {e}")

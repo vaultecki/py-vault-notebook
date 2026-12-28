@@ -176,7 +176,7 @@ def test_failed_save_keeps_editor_open(window, monkeypatch):
     def broken(_text):
         raise ValueError("syntax")
 
-    monkeypatch.setattr(main.notehelper, "text_2_html", broken)
+    monkeypatch.setattr(main.converter, "text_2_html", broken)
     assert not editor.close()
     assert editor.isVisible()
     assert editor.text_field.toPlainText() == "unsaved"

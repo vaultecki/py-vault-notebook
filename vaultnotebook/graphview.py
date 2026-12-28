@@ -9,7 +9,7 @@ import os
 import pathlib
 from typing import Any
 
-from vaultnotebook import notehelper
+from vaultnotebook.links import find_links, resolve_link
 
 logger = logging.getLogger(__name__)
 
@@ -344,8 +344,8 @@ def _analyze_wiki_links(
         try:
             content = file_path.read_text(encoding="utf-8", errors="ignore")
 
-            for link in notehelper.find_links(content):
-                target = notehelper.resolve_link(file, link, known_files)
+            for link in find_links(content):
+                target = resolve_link(file, link, known_files)
                 if target is None:
                     continue
 

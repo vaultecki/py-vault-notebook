@@ -2,9 +2,14 @@
 
 ## Unreleased
 
+### Security
+- Scripts in SVG and HTML files of a project could still run, depending on the timing, and read
+  local files. SVG files are shown as images now, and HTML files contain the protection themselves
+
 ### Changed
 - The windows keep responding while a long page is converted
 - Saving is about twice as fast, and pages shown recently open immediately
+- HTML files that are longer than about 2 MB open in the browser, after a question
 
 ### Fixed
 - Errors in a page, for example a block without an end, were only shown as

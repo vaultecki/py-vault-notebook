@@ -6,7 +6,7 @@ import threading
 
 import pytest
 from conftest import make_vault, wait_until, write_config
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtWebEngineCore, QtWidgets
 
 from vaultnotebook import (
     converter,
@@ -483,26 +483,63 @@ def test_scripts_in_notes_do_not_run(window, tmp_path):
     assert js(window, "document.title") != "evil"
 
 
-@pytest.mark.parametrize("name", ["evil.html", "evil.svg"])
-def test_scripts_in_project_files_do_not_run(window, tmp_path, name):
-    svg = 'xmlns="http://www.w3.org/2000/svg"'
-    text = f"<svg {svg}><title>start</title><script>document.title = 'evil'</script></svg>"
-    if name.endswith("html"):
-        text = f"<title>start</title>{EVIL}"
-    (tmp_path / "vault" / name).write_text(text)
+@pytest.mark.parametrize("name", ["evil.html", "evil.svg", "EVIL.SVG"])
+def test_scripts_in_project_files_do_not_run(window, tmp_path, monkeypatch, name):
+    # Qt switches off JavaScript with a delay, so the protection must work without it
+    settings = QtWebEngineCore.QWebEngineSettings
+    original = settings.setAttribute
+    monkeypatch.setattr(settings, "setAttribute", lambda s, name, _on: original(s, name, True))
+
+    run = "document.documentElement.setAttribute('class', 'evil')"
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="90" height="50" onload="{run}">'
+    svg += f"<script>{run}</script></svg>"
+    html = f'<body onload="{run}"><h1>x</h1><script>{run}</script><img src="no" onerror="{run}">'
+    (tmp_path / "vault" / name).write_text(html + svg if name.endswith("html") else svg)
     page = window.pages.web_page
-    for _ in range(2):
-        window.pages.load_page(name)
+
+    def check():
         assert wait_until(lambda: page.url().fileName() == name)
-        wait_until(lambda: False, 400)
-        assert "evil" not in page.title().replace(name, "")
-        window.pages.load_page("sub/a.adoc")
-        assert wait_until(lambda: heading(window) == "PageA")
-        # Back to the file: still no scripts
-        window.pages.go_back()
-        assert wait_until(lambda: page.url().fileName() == name)
-        wait_until(lambda: False, 400)
-        assert "evil" not in page.title().replace(name, "")
+        assert wait_until(lambda: js(window, "document.readyState") == "complete")
+        wait_until(lambda: False, 200)
+        assert js(window, "document.documentElement.className") == ""
+
+    window.pages.load_page(name)
+    check()
+    window.pages.load_page("sub/a.adoc")
+    assert wait_until(lambda: heading(window) == "PageA")
+    window.pages.go_back()
+    check()
+
+
+def test_svg_files_are_shown(window, tmp_path):
+    name = "a #1 100% & 'ü'.svg"
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="50"><rect/></svg>'
+    (tmp_path / "vault" / name).write_text(svg)
+    window.pages.load_page(name)
+    assert wait_until(lambda: js(window, "(document.images[0]||{}).naturalWidth") == 90)
+    assert "a #1 100%" in window.pages.breadcrumb.text()
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16", "latin-1"])
+def test_html_files_are_shown(window, tmp_path, encoding):
+    charset = f'<meta charset="{encoding}">' if encoding in ("utf-8", "latin-1") else ""
+    text = f"<!DOCTYPE html>{charset}<style>h1 {{width: 77px}}</style><h1>Übung</h1>"
+    text += '<a href="sub/a.adoc">A</a>'
+    (tmp_path / "vault/page.html").write_bytes(text.encode(encoding))
+    window.pages.load_page("page.html")
+    assert wait_until(lambda: heading(window) == "Übung")
+    assert js(window, "document.querySelector('h1').offsetWidth") == 77
+    assert js(window, "document.compatMode") == "CSS1Compat"
+    click(window, "A")
+    assert wait_until(lambda: heading(window) == "PageA")
+
+
+def test_long_html_files_open_in_the_browser(window, tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr(window.pages, "on_external_url", opened.append)
+    (tmp_path / "vault/long.html").write_text("<p>" + "x" * 2_100_000)
+    window.pages.load_page("long.html")
+    assert opened[0].fileName() == "long.html"
 
 
 def test_notes_cannot_open_other_pages_on_their_own(window, tmp_path):

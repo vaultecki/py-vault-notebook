@@ -3,11 +3,13 @@
 
 """Showing pages: loading, links, breadcrumb and generated pages."""
 
+import codecs
 import datetime
 import html
 import logging
 import os
 import pathlib
+import urllib.parse
 from collections.abc import Callable
 
 from PySide6 import QtCore, QtGui, QtWebEngineCore, QtWebEngineWidgets, QtWidgets
@@ -18,6 +20,15 @@ from vaultnotebook.newfiledialog import NewFileDialog
 from vaultnotebook.projects import ProjectManager
 
 logger = logging.getLogger(__name__)
+
+# For HTML and SVG files of a project. Without "script-src" no script runs
+FILE_POLICY = (
+    "default-src 'none'; style-src 'unsafe-inline' file: https: http:; "
+    "img-src file: data: https: http:; media-src file: https: http:; "
+    "font-src file: data: https: http:; base-uri 'none'; form-action 'none'"
+)
+# Qt cannot show longer pages, measured as a URL
+MAX_CONTENT_LENGTH = 2_000_000
 
 MANUAL_FILE = pathlib.Path(__file__).resolve().parent / "data" / "manual" / "manual.adoc"
 
@@ -81,8 +92,7 @@ class NotebookPage(QtWebEngineCore.QWebEnginePage):
             return False
         if isMainFrame:
             # Pages made by the app (setHtml) have a data URL and protect themselves, see
-            # converter.py. HTML and SVG files of a project must not run scripts at all:
-            # they could read other local files.
+            # converter.py and _show_without_scripts. Nothing else needs scripts.
             self.settings().setAttribute(
                 QtWebEngineCore.QWebEngineSettings.WebAttribute.JavascriptEnabled,
                 url.scheme() == "data",
@@ -164,16 +174,18 @@ class PageController(QtCore.QObject):
         file_extension = file_name.split(".")[-1].lower()
 
         # Handle different file types
+        if file_extension in ["htm", "html", "svg"]:
+            logger.info(f"Showing file without scripts: {full_file_path}")
+            self._show_without_scripts(full_file_path, base_url)
+            return
+
         if file_extension in [
-            "htm",
-            "html",
             "txt",
             "md",
             "jpg",
             "png",
             "jpeg",
             "gif",
-            "svg",
             "bmp",
         ]:
             logger.info(f"Opening file in webview: {full_file_path}")
@@ -215,6 +227,47 @@ class PageController(QtCore.QObject):
                 return
 
             self._show_converted(text_in, base_url)
+
+    def _show_without_scripts(self, path: pathlib.Path, url: QtCore.QUrl) -> None:
+        """Show an HTML or SVG file. Its scripts could read other local files.
+
+        Switching off JavaScript is not enough: Qt passes on this setting with a delay, so
+        a file may be faster. This protection is part of the page instead.
+
+        Args:
+            path: File
+            url: URL of the file
+        """
+        self._cancel_conversion()
+        start = f'<meta http-equiv="Content-Security-Policy" content="{FILE_POLICY}">\n'.encode()
+        if path.suffix.lower() == ".svg":
+            # Scripts never run in an <img>
+            name = url.fileName(QtCore.QUrl.ComponentFormattingOption.FullyEncoded)
+            image = f'<img src="./{html.escape(name)}" style="max-width: 100%">'
+            self.web_page.setContent(
+                b"<!DOCTYPE html>\n" + start + image.encode(), "text/html", url
+            )
+            return
+
+        try:
+            content = path.read_bytes()
+        except OSError as e:
+            logger.error(f"Error reading file {path}: {e}")
+            QtWidgets.QMessageBox.critical(self._window, "Error", f"Could not read the file:\n{e}")
+            return
+        for bom, encoding in ((codecs.BOM_UTF16_LE, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16")):
+            if content.startswith(bom):
+                content = codecs.BOM_UTF8 + content.decode(encoding, "replace").encode()
+        if content.startswith(codecs.BOM_UTF8):
+            content = content.removeprefix(codecs.BOM_UTF8)
+            start += b'<meta charset="utf-8">\n'
+        if b"<!doctype" in content[:1024].lower():
+            start = b"<!DOCTYPE html>\n" + start
+        content = start + content
+        if len(urllib.parse.quote_from_bytes(content)) > MAX_CONTENT_LENGTH:
+            self.on_external_url(url)
+            return
+        self.web_page.setContent(content, "text/html", url)
 
     def _show_converted(self, text: str, url: QtCore.QUrl) -> None:
         """Convert a page in the background and show it. The last call wins.

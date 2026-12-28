@@ -513,7 +513,7 @@ class Notebook(QtWidgets.QMainWindow):
         vbox.addLayout(hbox)
         vbox.addLayout(hbox2)
         vbox.addWidget(self.breadcrumb)
-        vbox.addWidget(self.web_engine_view)
+        vbox.addWidget(self.web_engine_view, 1)
 
         main_widget = QtWidgets.QWidget()
         main_widget.setLayout(vbox)
@@ -1377,7 +1377,7 @@ class NewFileDialog(QtWidgets.QDialog):
             
             # Add description label
             desc_label = QtWidgets.QLabel(f"    → {description}")
-            desc_label.setStyleSheet("color: #666; font-size: 10px;")
+            desc_label.setEnabled(False)  # dimmed in light and dark themes
             layout.addWidget(desc_label)
         
         # Set first option as default

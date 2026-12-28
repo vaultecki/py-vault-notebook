@@ -55,7 +55,7 @@ class HistoryViewerDialog(QtWidgets.QDialog):
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 2)
         
-        main_layout.addWidget(splitter)
+        main_layout.addWidget(splitter, 1)
 
         # Buttons
         button_layout = QtWidgets.QHBoxLayout()
@@ -295,7 +295,7 @@ class QuickCompareDialog(QtWidgets.QDialog):
             QtGui.QFontDatabase.SystemFont.FixedFont
         )
         self.diff_view.setFont(font)
-        layout.addWidget(self.diff_view)
+        layout.addWidget(self.diff_view, 1)
         
         # Buttons
         button_layout = QtWidgets.QHBoxLayout()

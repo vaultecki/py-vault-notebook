@@ -71,7 +71,7 @@ class GitConfigDialog(QtWidgets.QDialog):
         self.remotes_table.setSelectionBehavior(
             QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows
         )
-        layout.addWidget(self.remotes_table)
+        layout.addWidget(self.remotes_table, 1)
 
         # Buttons for remote management
         remote_buttons = QtWidgets.QHBoxLayout()
@@ -106,7 +106,6 @@ class GitConfigDialog(QtWidgets.QDialog):
             "• Bitbucket: https://bitbucket.org/username/repo.git\n"
             "• Lokales Netzwerk: /pfad/zum/repo.git oder file:///pfad/zum/repo.git"
         )
-        templates_info.setStyleSheet("color: #666;")
         templates_layout.addWidget(templates_info)
         
         layout.addWidget(templates_group)
@@ -311,8 +310,7 @@ class RemoteEditDialog(QtWidgets.QDialog):
         self.name_edit = QtWidgets.QLineEdit(name)
         self.name_edit.setPlaceholderText("z.B. origin")
         if edit_mode:
-            self.name_edit.setReadOnly(True)
-            self.name_edit.setStyleSheet("background-color: #f0f0f0;")
+            self.name_edit.setEnabled(False)
         form_layout.addRow("Name:", self.name_edit)
         
         self.url_edit = QtWidgets.QLineEdit(url)

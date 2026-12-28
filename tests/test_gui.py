@@ -231,3 +231,13 @@ def test_loading_a_document_is_not_a_change(window):
     assert not editor.changed
     editor.text_field.insertPlainText("x")
     assert editor.changed
+
+
+def test_content_gets_the_space_in_large_windows(window):
+    window.resize(1330, 1370)
+    history = main.historyviewer.HistoryViewerDialog(window.repo, "index.asciidoc", window)
+    history.resize(1330, 970)
+    history.show()
+    assert wait_until(lambda: window.web_engine_view.height() > 1100, 2000)
+    assert wait_until(lambda: history.tab_widget.height() > 800, 2000)
+    history.close()

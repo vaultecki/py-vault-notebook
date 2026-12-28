@@ -26,6 +26,8 @@
 - Push to remotes without upstream branch
 - Unsaved text was lost when saving failed while closing the editor
 - Dropping text into the editor
+- Page and history content did not get the space in large windows
+- Unreadable colors in dark themes
 
 ## Version 2.0.0 - 2025-01-18
 

@@ -1,0 +1,74 @@
+"""Shared fixtures: every test runs offscreen with its own HOME and vault."""
+import json
+import os
+import pathlib
+import sys
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+
+import git
+import pytest
+import PyQt6.QtCore
+import PyQt6.QtWebEngineWidgets  # must be imported before QApplication exists
+import PyQt6.QtWidgets
+
+
+@pytest.fixture(scope="session")
+def app():
+    yield PyQt6.QtWidgets.QApplication.instance() or PyQt6.QtWidgets.QApplication(["test"])
+
+
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path, monkeypatch):
+    """Never touch the real config or the real git identity."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.delenv(f"GIT_{role}_NAME", raising=False)
+        monkeypatch.delenv(f"GIT_{role}_EMAIL", raising=False)
+    (home / ".gitconfig").write_text(
+        "[user]\n\tname = Test\n\temail = test@example.com\n"
+        "[init]\n\tdefaultBranch = main\n[pull]\n\trebase = false\n"
+    )
+    return home
+
+
+def wait_until(condition, timeout_ms=8000):
+    """Spin the event loop until condition() is truthy."""
+    timer = PyQt6.QtCore.QElapsedTimer()
+    timer.start()
+    while timer.elapsed() < timeout_ms:
+        if condition():
+            return True
+        loop = PyQt6.QtCore.QEventLoop()
+        PyQt6.QtCore.QTimer.singleShot(20, loop.quit)
+        loop.exec()
+    return False
+
+
+def make_vault(path, files):
+    path.mkdir(parents=True)
+    repo = git.Repo.init(path)
+    for name, text in files.items():
+        target = path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    repo.git.add("-A")
+    repo.git.commit("-m", "init")
+    return repo
+
+
+def write_config(home, projects, last_project):
+    config = home / ".config" / "ThaNote"
+    config.mkdir(parents=True)
+    (config / "config.json").write_text(json.dumps({
+        "projects": {
+            name: {"path": str(path), "last_ascii_file": "index.asciidoc"}
+            for name, path in projects.items()
+        },
+        "last_project": last_project,
+    }))

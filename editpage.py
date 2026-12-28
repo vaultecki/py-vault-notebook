@@ -1,11 +1,12 @@
+# Copyright [2025] [ecki]
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Edit page for AsciiDoc documents with syntax checking and file management.
 """
 import logging
 import notehelper
-import commitbrowser
 import docbrowser
-import historyviewer
 import os
 import pathlib
 import shutil
@@ -19,6 +20,35 @@ import PyQt6.QtWidgets
 
 logger = logging.getLogger(__name__)
 
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg")
+
+
+class AsciiDocTextEdit(PyQt6.QtWidgets.QPlainTextEdit):
+    """
+    Text field that reports dropped image files and handles all other drops as text.
+
+    Signals:
+        images_dropped: Emitted with the list of local image paths
+    """
+    images_dropped = PyQt6.QtCore.pyqtSignal(list)
+
+    @staticmethod
+    def _image_paths(mime_data: PyQt6.QtCore.QMimeData) -> List[str]:
+        paths = [url.toLocalFile() for url in mime_data.urls()]
+        return [path for path in paths if path.lower().endswith(IMAGE_SUFFIXES)]
+
+    def canInsertFromMimeData(self, source: PyQt6.QtCore.QMimeData) -> bool:
+        """Accept images in addition to text."""
+        return bool(self._image_paths(source)) or super().canInsertFromMimeData(source)
+
+    def insertFromMimeData(self, source: PyQt6.QtCore.QMimeData) -> None:
+        """Called by Qt for drops and for pasting."""
+        images = self._image_paths(source)
+        if images:
+            self.images_dropped.emit(images)
+        else:
+            super().insertFromMimeData(source)
+
 
 class EditPage(PyQt6.QtWidgets.QWidget):
     """
@@ -30,12 +60,14 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         project_new_file: Emitted when new file is added (str: filename)
         geometry_update: Emitted when window geometry changes (tuple)
         show_commits_requested: Emitted when user wants to see commits
+        show_history_requested: Emitted when user wants the file history (str: filename)
     """
     ascii_file_changed = PyQt6.QtCore.pyqtSignal(str)
     project_data_changed = PyQt6.QtCore.pyqtSignal(dict)
     project_new_file = PyQt6.QtCore.pyqtSignal(str)
     geometry_update = PyQt6.QtCore.pyqtSignal(tuple)
     show_commits_requested = PyQt6.QtCore.pyqtSignal()
+    show_history_requested = PyQt6.QtCore.pyqtSignal(str)
 
     def __init__(self):
         super().__init__()
@@ -49,13 +81,8 @@ class EditPage(PyQt6.QtWidgets.QWidget):
 
         # UI
         main_layout = PyQt6.QtWidgets.QVBoxLayout()
-        self.text_field = PyQt6.QtWidgets.QPlainTextEdit()
-        
-        # Enable drag and drop for images
-        self.text_field.setAcceptDrops(True)
-        self.text_field.dragEnterEvent = self.dragEnterEvent
-        self.text_field.dropEvent = self.dropEvent
-        
+        self.text_field = AsciiDocTextEdit()
+        self.text_field.images_dropped.connect(self.on_images_dropped)
         main_layout.addWidget(self.text_field)
         main_layout.addWidget(self._init_format_field())
 
@@ -262,7 +289,8 @@ class EditPage(PyQt6.QtWidgets.QWidget):
             target_path.parent.mkdir(parents=True, exist_ok=True)
 
             # Copy file
-            shutil.copy(import_file, target_path)
+            if pathlib.Path(import_file).resolve() != target_path:
+                shutil.copy(import_file, target_path)
             logger.info(f"File {import_file} copied to {target_path}")
             
             # Notify about new file
@@ -329,7 +357,7 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         
         # Validate AsciiDoc syntax
         try:
-            html_text = notehelper.text_2_html(text)
+            notehelper.text_2_html(text)
             logger.debug("AsciiDoc syntax validation successful")
         except Exception as e:
             logger.error(f"AsciiDoc syntax error: {e}")
@@ -429,60 +457,31 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         self._safe_disconnect_text_signal()
         self.text_field.textChanged.connect(self.on_text_changed)
 
-    def dragEnterEvent(self, event: PyQt6.QtGui.QDragEnterEvent) -> None:
+    def on_images_dropped(self, file_paths: List[str]) -> None:
         """
-        Handle drag enter event for images.
-        
-        Args:
-            event: Drag enter event
-        """
-        if event.mimeData().hasUrls():
-            # Check if at least one file is an image
-            for url in event.mimeData().urls():
-                file_path = url.toLocalFile()
-                if file_path.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.bmp', '.svg')):
-                    event.acceptProposedAction()
-                    return
-        event.ignore()
+        Copy dropped images into the project and link them.
 
-    def dropEvent(self, event: PyQt6.QtGui.QDropEvent) -> None:
-        """
-        Handle drop event for images.
-        
         Args:
-            event: Drop event
+            file_paths: Local paths of the images
         """
-        if not event.mimeData().hasUrls():
-            event.ignore()
-            return
-
         if not self.project_data or not self.file_name:
             PyQt6.QtWidgets.QMessageBox.warning(
-                self, 
-                "Fehler", 
+                self,
+                "Fehler",
                 "Kein Projekt geladen. Bitte erst ein Dokument öffnen."
             )
-            event.ignore()
             return
 
-        for url in event.mimeData().urls():
-            file_path = url.toLocalFile()
-            
-            # Check if it's an image
-            if not file_path.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.bmp', '.svg')):
-                continue
-            
+        for file_path in file_paths:
             try:
                 self._handle_image_drop(file_path)
             except Exception as e:
                 logger.error(f"Error handling dropped image: {e}")
                 PyQt6.QtWidgets.QMessageBox.critical(
-                    self, 
-                    "Fehler", 
+                    self,
+                    "Fehler",
                     f"Fehler beim Verarbeiten des Bildes:\n{e}"
                 )
-        
-        event.acceptProposedAction()
 
     def _handle_image_drop(self, source_file_path: str) -> None:
         """
@@ -533,22 +532,16 @@ class EditPage(PyQt6.QtWidgets.QWidget):
             target_resolved.parent.mkdir(parents=True, exist_ok=True)
             
             # Copy the image
-            shutil.copy(import_file, target_resolved)
+            if import_file.resolve() != target_resolved:
+                shutil.copy(import_file, target_resolved)
             logger.info(f"Image copied to {target_resolved}")
             
-            # Calculate relative path from current document to image
-            current_file_path = project_path / self.file_name
-            current_file_dir = current_file_path.parent
-            
-            try:
-                relative_image_path = target_resolved.relative_to(current_file_dir)
-            except ValueError:
-                # If not relative, use path from project root
-                relative_image_path = relative_path
-            
-            # Convert to forward slashes for AsciiDoc
-            relative_image_path_str = str(relative_image_path).replace(os.path.sep, '/')
-            
+            # Link is relative to the current document, always with forward slashes
+            document_dir = (project_resolved / self.file_name).parent
+            relative_image_path_str = os.path.relpath(
+                target_resolved, document_dir
+            ).replace(os.path.sep, '/')
+
             # Create AsciiDoc image link
             image_link = f"image:{relative_image_path_str}[]"
             
@@ -606,7 +599,6 @@ class EditPage(PyQt6.QtWidgets.QWidget):
             self.text_field.setFocus()
             self._safe_connect_text_signal()
 
-    @PyQt6.QtCore.pyqtSlot(PyQt6.QtGui.QCloseEvent)
     def closeEvent(self, event: PyQt6.QtGui.QCloseEvent) -> None:
         """
         Handle window close event.
@@ -622,7 +614,7 @@ class EditPage(PyQt6.QtWidgets.QWidget):
         
         # Check for unsaved changes
         if self.changed:
-            msg_box = PyQt6.QtWidgets.QMessageBox()
+            msg_box = PyQt6.QtWidgets.QMessageBox(self)
             msg_box.setText("Möchten Sie die Änderungen speichern?")
 
             yes_btn = msg_box.addButton(
@@ -635,16 +627,28 @@ class EditPage(PyQt6.QtWidgets.QWidget):
             )
             no_btn.setText("Nicht speichern")
 
+            cancel_btn = msg_box.addButton(
+                PyQt6.QtWidgets.QMessageBox.StandardButton.Cancel
+            )
+            cancel_btn.setText("Abbrechen")
+
             msg_box.setDefaultButton(yes_btn)
 
             ret = msg_box.exec()
             if ret == PyQt6.QtWidgets.QMessageBox.StandardButton.Yes:
                 logger.info("Close window - saving changes")
                 self.on_save_changes()
-            else:
+                if self.changed:
+                    # Saving failed, keep the text instead of losing it
+                    event.ignore()
+                    return
+            elif ret == PyQt6.QtWidgets.QMessageBox.StandardButton.No:
                 logger.info("Close window - changes not saved")
-        else:
-            logger.info("Close window - no changes")
+                self.changed = False
+            else:
+                event.ignore()
+                return
+        event.accept()
 
 
 if __name__ == "__main__":

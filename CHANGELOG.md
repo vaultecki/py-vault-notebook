@@ -1,4 +1,28 @@
-# Changelog - ThaNote Improvements
+# Changelog - VaultNotebook
+
+## Unreleased
+
+### Added
+- Git dialog: manage remotes, set user name and email per project
+- File history with content and diff
+- Breadcrumb navigation
+- Clicking a node in the graph opens the page; the graph works offline
+- Failed push or pull is shown in the status bar
+- Tests (`tests/`)
+
+### Fixed
+- Crash on start (`gitconfig` module was missing)
+- Crash when creating a project or on first start
+- Crash when opening the commit browser a second time
+- Crash when following links with newer Qt WebEngine versions
+- Links in subfolders are resolved relative to the document
+- "Edit Page" after "Back" opened the wrong file
+- New project was opened while the previous one stayed selected
+- Missing project directory blocked the start
+- Conflicting pulls are rolled back instead of committing conflict markers
+- Push to remotes without upstream branch
+- Unsaved text was lost when saving failed while closing the editor
+- Dropping text into the editor
 
 ## Version 2.0.0 - 2025-01-18
 

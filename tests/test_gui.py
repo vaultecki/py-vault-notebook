@@ -1,0 +1,213 @@
+import json
+
+import pytest
+import PyQt6.QtCore
+import PyQt6.QtGui
+import PyQt6.QtWidgets
+
+import main
+from conftest import make_vault, wait_until, write_config
+
+QMessageBox = PyQt6.QtWidgets.QMessageBox
+FILES = {
+    "index.asciidoc": "== Index\n\nlink:sub/a.adoc[A]\n\n<<sec,jump>>\n\n[[sec]]\n=== Sec\n",
+    "sub/a.adoc": "== PageA\n\nlink:b.adoc[B]\n\nlink:sub/c.adoc[C]\n",
+    "sub/b.adoc": "== PageB\n",
+    "sub/c.adoc": "== PageC\n",
+}
+
+
+@pytest.fixture
+def window(app, tmp_path, isolated_home):
+    make_vault(tmp_path / "vault", FILES)
+    make_vault(tmp_path / "other", {"index.asciidoc": "== Other\n"})
+    write_config(isolated_home, {"vault": tmp_path / "vault", "other": tmp_path / "other"}, "vault")
+    notebook = main.Notebook()
+    notebook.show()
+    assert wait_until(lambda: heading(notebook) == "Index")
+    yield notebook
+    if notebook.web_page:
+        if notebook.edit_page_window:
+            notebook.edit_page_window.changed = False
+        notebook.close()
+
+
+def js(notebook, code):
+    result = []
+    notebook.web_page.runJavaScript(code, result.append)
+    wait_until(lambda: result, 2000)
+    return result[0] if result else None
+
+
+def heading(notebook):
+    return js(notebook, "(document.querySelector('h1,h2')||{}).innerText")
+
+
+def click(notebook, text):
+    js(notebook, f"[...document.links].find(a => a.innerText == '{text}').click()")
+
+
+def test_navigation_subfolder_back_and_edit(window):
+    click(window, "A")
+    assert wait_until(lambda: heading(window) == "PageA")
+    click(window, "B")
+    assert wait_until(lambda: heading(window) == "PageB")
+    assert window.current_file_name == "sub/b.adoc"
+    window.on_back_btn()
+    assert wait_until(lambda: heading(window) == "PageA")
+    assert wait_until(lambda: window.current_file_name == "sub/a.adoc", 2000)
+    assert "a.adoc" in window.breadcrumb.text()
+
+
+def test_root_relative_link_still_works(window):
+    window.load_page("sub/a.adoc")
+    assert wait_until(lambda: heading(window) == "PageA")
+    click(window, "C")
+    assert wait_until(lambda: heading(window) == "PageC")
+
+
+def test_anchor_stays_on_page(window, monkeypatch):
+    monkeypatch.setattr(main.NewFileDialog, "exec", lambda self: pytest.fail("dialog opened"))
+    click(window, "jump")
+    assert wait_until(lambda: js(window, "location.hash") == "#sec", 2000)
+    assert heading(window) == "Index"
+
+
+def test_back_after_edit_shows_current_text(window, tmp_path):
+    window.on_click_edit_page()
+    window.edit_page_window.text_field.setPlainText("== Edited\n")
+    window.edit_page_window.on_save_changes()
+    window.edit_page_window.close()
+    assert wait_until(lambda: heading(window) == "Edited")
+    window.load_page("sub/a.adoc")
+    assert wait_until(lambda: heading(window) == "PageA")
+    window.on_back_btn()
+    assert wait_until(lambda: heading(window) == "Edited")
+    assert window.repo.repo.head.commit.message == "Update file index.asciidoc"
+
+
+def test_graph_renders_and_navigates(window):
+    window.on_show_graph_view()
+    assert wait_until(lambda: js(window, "document.querySelectorAll('circle').length") == 4)
+    js(window, "openPage('sub/b.adoc')")
+    assert wait_until(lambda: heading(window) == "PageB")
+
+
+def test_commit_browser_can_be_reopened(window, app):
+    window.on_show_commits()
+    window.commit_browser.close()
+    app.sendPostedEvents(None, PyQt6.QtCore.QEvent.Type.DeferredDelete)
+    window.on_show_commits()
+    assert window.commit_browser.isVisible()
+
+
+def test_history_signal_opens_dialog(window, monkeypatch):
+    opened = []
+    monkeypatch.setattr(main.historyviewer.HistoryViewerDialog, "exec",
+                        lambda self: opened.append((self.file_path, len(self.commits))))
+    window.on_click_edit_page()
+    window.edit_page_window.on_show_history()
+    assert opened == [("index.asciidoc", 1)]
+
+
+def test_git_config_dialog_loads(window, monkeypatch):
+    names = []
+    monkeypatch.setattr(main.gitconfig.GitConfigDialog, "exec",
+                        lambda self: names.append(self.user_name_edit.text()))
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a: pytest.fail(a[-1]))
+    window.on_show_git_config()
+    assert names == ["Test"]
+
+
+def test_switch_project(window):
+    window.project_drop_down.setCurrentText("other")
+    assert wait_until(lambda: heading(window) == "Other")
+    assert window.repo.project_path.endswith("other")
+
+
+def test_create_project_switches_to_it(window, tmp_path, monkeypatch, isolated_home):
+    (tmp_path / "fresh").mkdir()
+    monkeypatch.setattr(PyQt6.QtWidgets.QFileDialog, "getExistingDirectory",
+                        lambda *a, **k: str(tmp_path / "fresh"))
+    window.create_new_project()
+    assert window.project_drop_down.currentText() == "fresh"
+    assert window.repo.project_path == str(tmp_path / "fresh")
+    assert window.repo.list_all_files() == [".gitignore", "index.asciidoc"]
+    assert wait_until(lambda: heading(window) == "New project fresh")
+    saved = json.loads((isolated_home / ".config/ThaNote/config.json").read_text())
+    assert "fresh" in saved["projects"]
+
+
+def test_first_start_creates_project(app, tmp_path, monkeypatch):
+    (tmp_path / "fresh").mkdir()
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(PyQt6.QtWidgets.QFileDialog, "getExistingDirectory",
+                        lambda *a, **k: str(tmp_path / "fresh"))
+    notebook = main.Notebook()
+    assert wait_until(lambda: heading(notebook) == "New project fresh")
+    notebook.close()
+
+
+def test_missing_project_falls_back_to_next(app, tmp_path, isolated_home, monkeypatch):
+    make_vault(tmp_path / "other", {"index.asciidoc": "== Other\n"})
+    write_config(isolated_home, {"gone": tmp_path / "gone", "other": tmp_path / "other"}, "gone")
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a: None)
+    notebook = main.Notebook()
+    assert notebook.project_drop_down.currentText() == "other"
+    assert wait_until(lambda: heading(notebook) == "Other")
+    notebook.close()
+
+
+def test_failed_save_keeps_editor_open(window, monkeypatch):
+    window.on_click_edit_page()
+    editor = window.edit_page_window
+    editor.text_field.setPlainText("unsaved")
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: None)
+
+    def broken(_text):
+        raise ValueError("syntax")
+
+    monkeypatch.setattr(main.notehelper, "text_2_html", broken)
+    assert not editor.close()
+    assert editor.isVisible()
+    assert editor.text_field.toPlainText() == "unsaved"
+
+
+def test_cancel_keeps_editor_open(window, monkeypatch):
+    window.on_click_edit_page()
+    editor = window.edit_page_window
+    editor.text_field.setPlainText("unsaved")
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.StandardButton.Cancel)
+    assert not editor.close()
+
+
+def test_dropped_image_link_is_relative_to_document(window, tmp_path, monkeypatch):
+    window.load_page("sub/a.adoc")
+    window.on_click_edit_page()
+    source = tmp_path / "pic.png"
+    source.write_bytes(b"x")
+    monkeypatch.setattr(PyQt6.QtWidgets.QFileDialog, "getSaveFileName",
+                        lambda *a: (str(tmp_path / "vault/img/pic.png"), ""))
+    window.edit_page_window._handle_image_drop(str(source))
+    assert "image:../img/pic.png[]" in window.edit_page_window.text_field.toPlainText()
+    assert "img/pic.png" in window.repo.list_all_files()
+
+
+def test_text_can_still_be_dropped(window):
+    window.on_click_edit_page()
+    field = window.edit_page_window.text_field
+    mime = PyQt6.QtCore.QMimeData()
+    mime.setText("dropped")
+    event = PyQt6.QtGui.QDropEvent(
+        PyQt6.QtCore.QPointF(5, 5), PyQt6.QtCore.Qt.DropAction.CopyAction, mime,
+        PyQt6.QtCore.Qt.MouseButton.LeftButton, PyQt6.QtCore.Qt.KeyboardModifier.NoModifier)
+    field.dropEvent(event)
+    assert "dropped" in field.toPlainText()
+
+
+def test_unused_editor_keeps_saved_geometry(window, isolated_home):
+    window.data["edit_window_geometry"] = [10, 20, 640, 480]
+    window.close()
+    saved = json.loads((isolated_home / ".config/ThaNote/config.json").read_text())
+    assert saved["edit_window_geometry"] == [10, 20, 640, 480]

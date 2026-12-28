@@ -159,9 +159,7 @@ class HistoryViewerDialog(PyQt6.QtWidgets.QDialog):
             commit['full_hash']
         )
         
-        if content:
-            self.content_view.setPlainText(content)
-            
+        if content is not None:
             # Show commit info
             info = (
                 f"Commit: {commit['hash']}\n"

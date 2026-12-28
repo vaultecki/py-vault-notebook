@@ -1,3 +1,6 @@
+# Copyright [2025] [ecki]
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Git wrapper for notebook application with thread-safe operations.
 """
@@ -5,10 +8,35 @@ import git
 import logging
 import pathlib
 import shutil
-from typing import List, Optional
+from typing import Dict, List, Optional
 import PyQt6.QtCore
 
 logger = logging.getLogger(__name__)
+
+
+def _merge_in_progress(repo: git.Repo) -> bool:
+    """Return True while a merge or rebase is unfinished."""
+    git_dir = pathlib.Path(repo.git_dir)
+    return any(
+        (git_dir / name).exists()
+        for name in ("MERGE_HEAD", "rebase-merge", "rebase-apply")
+    )
+
+
+def _refspec(repo: git.Repo, remote: git.Remote) -> Optional[str]:
+    """
+    Return the branch to name explicitly when syncing with a remote.
+
+    None means the current branch already tracks this remote, so git knows
+    what to do. Remotes without tracking information need the branch name.
+    """
+    if repo.head.is_detached:
+        return None
+    branch = repo.active_branch
+    tracking = branch.tracking_branch()
+    if tracking is not None and tracking.remote_name == remote.name:
+        return None
+    return branch.name
 
 
 class GitWorker(PyQt6.QtCore.QObject):
@@ -20,6 +48,8 @@ class GitWorker(PyQt6.QtCore.QObject):
     push_failed = PyQt6.QtCore.pyqtSignal(str)
     pull_finished = PyQt6.QtCore.pyqtSignal()
     pull_failed = PyQt6.QtCore.pyqtSignal(str)
+    # A single remote could not be synchronised (user readable message)
+    remote_failed = PyQt6.QtCore.pyqtSignal(str)
 
     @PyQt6.QtCore.pyqtSlot(str)
     def do_pull(self, project_path: str) -> None:
@@ -36,17 +66,42 @@ class GitWorker(PyQt6.QtCore.QObject):
                 self.pull_finished.emit()
                 return
                 
+            if _merge_in_progress(repo):
+                self.remote_failed.emit(
+                    "Unfertiger Merge im Projekt, bitte zuerst mit git auflösen"
+                )
+                self.pull_finished.emit()
+                return
+
             for remote in repo.remotes:
                 try:
                     logger.debug(f"Pulling from {remote.name} in background...")
-                    remote.pull()
+                    remote.pull(_refspec(repo, remote))
                 except git.exc.GitCommandError as e:
-                    logger.warning(f"Git pull error for remote {remote.name}: {e}")
                     # Error with one remote shouldn't abort the entire pull
+                    logger.warning(f"Git pull error for remote {remote.name}: {e}")
+                    self._abort_merge(repo)
+                    self.remote_failed.emit(f"Pull von '{remote.name}' fehlgeschlagen")
             self.pull_finished.emit()
         except Exception as e:
             logger.error(f"Failed to run background pull: {e}")
             self.pull_failed.emit(str(e))
+
+    @staticmethod
+    def _abort_merge(repo: git.Repo) -> None:
+        """
+        Undo a conflicting pull.
+
+        Otherwise the conflict markers would stay in the notes and be committed
+        and pushed as regular changes.
+        """
+        if not _merge_in_progress(repo):
+            return
+        if (pathlib.Path(repo.git_dir) / "MERGE_HEAD").exists():
+            repo.git.merge("--abort")
+        else:
+            repo.git.rebase("--abort")
+        logger.warning("Pull caused conflicts and was rolled back")
 
     @PyQt6.QtCore.pyqtSlot(str)
     def do_push(self, project_path: str) -> None:
@@ -66,9 +121,11 @@ class GitWorker(PyQt6.QtCore.QObject):
             for remote in repo.remotes:
                 try:
                     logger.debug(f"Pushing to {remote.name} in background...")
-                    remote.push()
+                    # push() reports errors in its result instead of raising
+                    remote.push(_refspec(repo, remote)).raise_if_error()
                 except git.exc.GitCommandError as e:
                     logger.warning(f"Git push error for remote {remote.name}: {e}")
+                    self.remote_failed.emit(f"Push zu '{remote.name}' fehlgeschlagen")
             self.push_finished.emit()
         except Exception as e:
             logger.error(f"Failed to run background push: {e}")
@@ -82,10 +139,12 @@ class NoteGit(PyQt6.QtCore.QObject):
     Signals:
         trigger_push: Triggers a background push operation
         trigger_pull: Triggers a background pull operation
+        sync_failed: A remote could not be synchronised (str: message)
     """
     # Signals to trigger worker in other thread
     trigger_push = PyQt6.QtCore.pyqtSignal(str)
     trigger_pull = PyQt6.QtCore.pyqtSignal(str)
+    sync_failed = PyQt6.QtCore.pyqtSignal(str)
 
     def __init__(self, project_path: str):
         """
@@ -131,6 +190,7 @@ class NoteGit(PyQt6.QtCore.QObject):
             lambda err: logger.error(f"Background push failed: {err}")
         )
         self.git_worker.pull_finished.connect(self.on_pull_finished)
+        self.git_worker.remote_failed.connect(self.sync_failed)
         self.git_worker.pull_failed.connect(
             lambda err: logger.error(f"Background pull failed: {err}")
         )
@@ -148,11 +208,111 @@ class NoteGit(PyQt6.QtCore.QObject):
         logger.info("Background pull finished")
         self._check_dirty_git()
 
+    def get_remotes(self) -> List[Dict[str, str]]:
+        """List all remotes as dicts with 'name' and 'url'."""
+        try:
+            return [{"name": r.name, "url": r.url} for r in self.repo.remotes]
+        except Exception as e:
+            logger.error(f"Error listing remotes: {e}")
+            return []
+
+    def add_remote(self, name: str, url: str) -> bool:
+        """Add a remote. Returns False if it exists or is invalid."""
+        try:
+            self.repo.create_remote(name, url)
+            return True
+        except Exception as e:
+            logger.error(f"Error adding remote {name}: {e}")
+            return False
+
+    def update_remote_url(self, name: str, url: str) -> bool:
+        """Change the URL of an existing remote."""
+        try:
+            self.repo.remote(name).set_url(url)
+            return True
+        except Exception as e:
+            logger.error(f"Error updating remote {name}: {e}")
+            return False
+
+    def remove_remote(self, name: str) -> bool:
+        """Remove an existing remote."""
+        try:
+            self.repo.delete_remote(self.repo.remote(name))
+            return True
+        except Exception as e:
+            logger.error(f"Error removing remote {name}: {e}")
+            return False
+
+    def get_git_config(self) -> Dict[str, str]:
+        """Return the effective user.name and user.email."""
+        try:
+            with self.repo.config_reader() as reader:
+                return {
+                    f"user.{key}": str(reader.get_value("user", key, ""))
+                    for key in ("name", "email")
+                }
+        except Exception as e:
+            logger.error(f"Error reading git config: {e}")
+            return {}
+
+    def set_git_config(self, name: str, email: str) -> bool:
+        """Store user name and email for this repository only."""
+        try:
+            with self.repo.config_writer() as writer:
+                writer.set_value("user", "name", name)
+                writer.set_value("user", "email", email)
+            return True
+        except Exception as e:
+            logger.error(f"Error writing git config: {e}")
+            return False
+
+    def get_file_history(self, file_path: str, max_count: int = 100) -> List[Dict[str, str]]:
+        """
+        List the commits that changed a file, newest first.
+
+        Args:
+            file_path: Relative path of the file
+            max_count: Maximum number of commits to retrieve
+
+        Returns:
+            Dicts with hash, full_hash, date, author and message
+        """
+        try:
+            log = self.repo.git.log(
+                "--pretty=format:%h%x1f%H%x1f%ad%x1f%an%x1f%s",
+                "--date=format:%Y-%m-%d %H:%M",
+                f"-n{max_count}",
+                "--",
+                file_path,
+            )
+        except Exception as e:
+            logger.error(f"Error reading history of {file_path}: {e}")
+            return []
+        keys = ("hash", "full_hash", "date", "author", "message")
+        return [dict(zip(keys, line.split("\x1f"))) for line in log.split("\n") if line]
+
+    def get_file_at_commit(self, file_path: str, commit_hash: str) -> Optional[str]:
+        """Return the file content at a commit, or None if not available."""
+        try:
+            return self.repo.git.show(f"{commit_hash}:{pathlib.Path(file_path).as_posix()}")
+        except Exception as e:
+            logger.error(f"Error reading {file_path} at {commit_hash}: {e}")
+            return None
+
+    def get_file_diff(self, file_path: str, old_commit: str, new_commit: Optional[str]) -> str:
+        """Diff a file between two commits, or against the working tree (None)."""
+        commits = [old_commit] if new_commit is None else [old_commit, new_commit]
+        try:
+            return self.repo.git.diff(*commits, "--", file_path)
+        except Exception as e:
+            logger.error(f"Error diffing {file_path}: {e}")
+            return f"Fehler beim Vergleichen:\n{e}"
+
     def _check_dirty_git(self) -> None:
         """Check if git repository has uncommitted changes and commit them."""
-        if not self.repo:
+        if not self.repo or _merge_in_progress(self.repo):
             return
-            
+
         logger.info("Checking if git is dirty")
         if self.repo.is_dirty():
             logger.warning("Git repository has uncommitted changes")

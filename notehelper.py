@@ -1,3 +1,6 @@
+# Copyright [2025] [ecki]
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Helper functions for AsciiDoc conversion and file searching.
 """
@@ -8,7 +11,8 @@ import re
 import jaro
 import os
 import time
-from typing import List, Tuple, Dict, Optional
+import urllib.parse
+from typing import Any, Collection, List, Tuple, Dict, Optional
 
 # Configuration
 MAX_FILE_KB = 300
@@ -300,7 +304,39 @@ def clear_search_cache() -> None:
     _search_index.clear_cache()
 
 
-def analyze_wiki_structure(files: List[str], project_path: str) -> Dict[str, any]:
+def resolve_link(source: str, link: str, known_files: Collection[str]) -> Optional[str]:
+    """
+    Resolve a link the way the viewer does.
+
+    Links are relative to the document that contains them. If that target does
+    not exist, a link relative to the project root is accepted as well.
+
+    Args:
+        source: Relative path of the document containing the link
+        link: Link target as written in the document
+        known_files: Existing files, relative to the project root, with '/'
+
+    Returns:
+        Target relative to the project root with '/', or None for external
+        links and links within the same page
+    """
+    link = link.strip()
+    if link.startswith(("http://", "https://", "ftp://", "mailto:")):
+        return None
+    link = urllib.parse.unquote(link.split("#", 1)[0])
+    if not link:
+        return None
+
+    target = os.path.normpath(os.path.join(os.path.dirname(source), link))
+    target = target.replace(os.path.sep, "/")
+    if target not in known_files:
+        from_root = os.path.normpath(link).replace(os.path.sep, "/")
+        if from_root in known_files:
+            return from_root
+    return target
+
+
+def analyze_wiki_structure(files: List[str], project_path: str) -> Dict[str, Any]:
     """
     Analyze wiki structure to find orphaned files and wanted files.
     
@@ -317,7 +353,7 @@ def analyze_wiki_structure(files: List[str], project_path: str) -> Dict[str, any
     adoc_files = [f for f in files if f.endswith(('.adoc', '.asciidoc'))]
     
     # All files that could be referenced
-    all_files = [f.replace(os.path.sep, '/') for f in files]
+    all_files = {f.replace(os.path.sep, '/') for f in files}
     
     # Track all links found
     all_links: Dict[str, List[str]] = {}  # target -> [source files]
@@ -341,23 +377,10 @@ def analyze_wiki_structure(files: List[str], project_path: str) -> Dict[str, any
             all_matches = link_matches + image_matches
             
             for link in all_matches:
-                # Normalize the link path
-                link = link.strip()
-                
-                # Skip external links
-                if link.startswith(('http://', 'https://', 'ftp://', 'mailto:')):
+                target_path = resolve_link(file, link, all_files)
+                if target_path is None:
                     continue
-                
-                # Calculate absolute path from current file
-                current_dir = os.path.dirname(file)
-                if current_dir:
-                    target_path = os.path.normpath(os.path.join(current_dir, link))
-                else:
-                    target_path = os.path.normpath(link)
-                
-                # Convert back slashes to forward slashes
-                target_path = target_path.replace(os.path.sep, '/')
-                
+
                 # Add to tracking
                 if target_path not in all_links:
                     all_links[target_path] = []

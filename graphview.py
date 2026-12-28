@@ -7,10 +7,22 @@ Graph visualization for wiki structure using HTML/JavaScript.
 import logging
 import json
 import os
+import pathlib
 import re
 from typing import List, Dict, Set, Tuple
 
+import notehelper
+
 logger = logging.getLogger(__name__)
+
+# Shipped with the application: pages with a file:// base may not load it from
+# a CDN, and the graph should work offline.
+D3_FILE = pathlib.Path(__file__).resolve().parent / "data" / "d3.min.js"
+
+
+def _to_script_json(value) -> str:
+    """Serialize for use inside <script>; file names must not end the tag."""
+    return json.dumps(value).replace("<", "\\u003c")
 
 
 def generate_graph_html(files: List[str], project_path: str) -> str:
@@ -28,15 +40,17 @@ def generate_graph_html(files: List[str], project_path: str) -> str:
     nodes, links = _analyze_wiki_links(files, project_path)
     
     # Convert to JSON
-    nodes_json = json.dumps(nodes)
-    links_json = json.dumps(links)
+    nodes_json = _to_script_json(nodes)
+    links_json = _to_script_json(links)
     
+    d3_source = D3_FILE.read_text(encoding="utf-8")
+
     html = f"""<!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8">
     <title>Wiki Graph</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+    <script>{d3_source}</script>
     <style>
         body {{
             margin: 0;
@@ -273,9 +287,16 @@ def generate_graph_html(files: List[str], project_path: str) -> str:
         }}
         
         function clicked(event, d) {{
-            console.log('Clicked:', d.id);
-            // In actual implementation, this would navigate to the page
-            alert('Navigate to: ' + d.id);
+            openPage(d.id);
+        }}
+        
+        function openPage(id) {{
+            // A real link click, so that the application handles navigation
+            const a = document.createElement('a');
+            a.href = id.split('/').map(encodeURIComponent).join('/');
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
         }}
         
         function showTooltip(event, d) {{
@@ -283,11 +304,10 @@ def generate_graph_html(files: List[str], project_path: str) -> str:
             tooltip.style.display = 'block';
             tooltip.style.left = (event.pageX + 10) + 'px';
             tooltip.style.top = (event.pageY - 28) + 'px';
-            tooltip.innerHTML = `
-                <strong>${{d.label}}</strong><br>
-                Eingehende Links: ${{d.inLinks}}<br>
-                Ausgehende Links: ${{d.outLinks}}
-            `;
+            tooltip.style.whiteSpace = 'pre-line';
+            tooltip.textContent = `${{d.label}}
+                Eingehende Links: ${{d.inLinks}}
+                Ausgehende Links: ${{d.outLinks}}`;
         }}
         
         function hideTooltip() {{
@@ -313,6 +333,7 @@ def _analyze_wiki_links(files: List[str], project_path: str) -> Tuple[List[Dict]
     """
     # Only process adoc files
     adoc_files = [f for f in files if f.endswith(('.adoc', '.asciidoc'))]
+    known_files = {f.replace(os.path.sep, '/') for f in files}
     
     # Track all links
     file_links: Dict[str, Set[str]] = {}  # file -> set of linked files
@@ -330,21 +351,10 @@ def _analyze_wiki_links(files: List[str], project_path: str) -> Tuple[List[Dict]
             links = re.findall(r'link:([^\[]+)\[', content)
             
             for link in links:
-                link = link.strip()
-                
-                # Skip external links
-                if link.startswith(('http://', 'https://', 'ftp://', 'mailto:')):
+                target = notehelper.resolve_link(file, link, known_files)
+                if target is None:
                     continue
-                
-                # Calculate target path
-                current_dir = os.path.dirname(file)
-                if current_dir:
-                    target = os.path.normpath(os.path.join(current_dir, link))
-                else:
-                    target = os.path.normpath(link)
-                
-                target = target.replace(os.path.sep, '/')
-                
+
                 # Only include adoc files
                 if target.endswith(('.adoc', '.asciidoc')):
                     file_links[file].add(target)
@@ -389,12 +399,13 @@ def _analyze_wiki_links(files: List[str], project_path: str) -> Tuple[List[Dict]
         })
     
     # Build links
+    node_ids = {n['id'] for n in nodes}
     links = []
     for source, targets in file_links.items():
         source_normalized = source.replace(os.path.sep, '/')
         for target in targets:
             # Only create link if both nodes exist
-            if target in [n['id'] for n in nodes]:
+            if target in node_ids:
                 links.append({
                     'source': source_normalized,
                     'target': target

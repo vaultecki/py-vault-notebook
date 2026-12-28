@@ -87,6 +87,9 @@ Configuration is stored in:
 2. Select a document from the list
 3. A relative link will be inserted: `link:path/to/doc.adoc[]`
 
+Links are relative to the document that contains them. If that target does not
+exist, a link relative to the project root works as well.
+
 ### Uploading Files
 
 1. Click **"Upload File"** in the editor
@@ -110,6 +113,9 @@ Configuration is stored in:
 - **notehelper.py** - AsciiDoc conversion and search functionality
 - **commitbrowser.py** - Git commit history viewer
 - **docbrowser.py** - Document selection dialog
+- **historyviewer.py** - Versions of a file and their differences
+- **gitconfig.py** - Dialog for git remotes and user
+- **graphview.py** - Graph of all pages and links (uses the bundled `data/d3.min.js`)
 
 ### Design Patterns
 
@@ -171,6 +177,7 @@ If search is slow:
 ### Running Tests
 
 ```bash
+pip install pytest
 python -m pytest tests/
 ```
 
@@ -192,8 +199,8 @@ Follow PEP 8 guidelines. Use type hints where appropriate.
 - [ ] Markdown support
 - [ ] Mobile companion app
 - [ ] Easy image insert
-- [ ] show git merge error
-- [ ] let user change git address and branch
+- [ ] resolve git merge conflicts in the app
+- [ ] let user change git branch
 - [ ] provide app as appimage, exe, ...
 
 ## License

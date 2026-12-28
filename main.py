@@ -6,6 +6,7 @@ Main application file for Notebook application.
 Handles project management, file viewing, and Git integration.
 """
 import datetime
+import html
 import json
 import logging
 import os
@@ -67,6 +68,10 @@ class NotebookPage(PyQt6.QtWebEngineCore.QWebEnginePage):
                 logger.warning("Invalid URL")
                 return False
 
+            no_fragment = PyQt6.QtCore.QUrl.UrlFormattingOption.RemoveFragment
+            if url.hasFragment() and url.matches(self.url(), no_fragment):
+                return True  # Jump within the current page
+
             if url.isLocalFile():
                 logger.debug("Emitting signal to handle local file")
                 self.nav_link_clicked_internal_signal.emit(url)
@@ -98,6 +103,8 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         # Initialize UI elements
         self.project_drop_down = PyQt6.QtWidgets.QComboBox()
         self.search_box = PyQt6.QtWidgets.QComboBox()
+        self.breadcrumb = PyQt6.QtWidgets.QLabel()
+        self.breadcrumb.linkActivated.connect(self.on_breadcrumb_clicked)
         self.setWindowTitle('Notebook')
 
         # Read configuration
@@ -106,8 +113,11 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         # Initialize web view
         self.web_engine_view = PyQt6.QtWebEngineWidgets.QWebEngineView()
         self.web_page = NotebookPage(self)
-        self.web_page.nav_link_clicked_internal_signal.connect(self.on_internal_url)
-        self.web_page.nav_link_clicked_external_signal.connect(self.on_external_url)
+        # Queued: starting a navigation or a dialog from within
+        # acceptNavigationRequest crashes newer Qt WebEngine versions
+        queued = PyQt6.QtCore.Qt.ConnectionType.QueuedConnection
+        self.web_page.nav_link_clicked_internal_signal.connect(self.on_internal_url, queued)
+        self.web_page.nav_link_clicked_external_signal.connect(self.on_external_url, queued)
         self.web_engine_view.setPage(self.web_page)
         
         # Connect to URL change events to track current file
@@ -130,52 +140,80 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
 
     def _initialize_repository(self) -> None:
         """Initialize Git repository for current project."""
-        # Ensure projects exist
-        while not self.data.get("projects", {}):
-            result = PyQt6.QtWidgets.QMessageBox.question(
-                self,
-                "Kein Projekt",
-                "Kein Projekt gefunden. Möchten Sie ein neues Projekt erstellen?",
-                PyQt6.QtWidgets.QMessageBox.StandardButton.Yes |
-                PyQt6.QtWidgets.QMessageBox.StandardButton.No
-            )
-            if result == PyQt6.QtWidgets.QMessageBox.StandardButton.Yes:
+        while True:
+            projects = self.data.setdefault("projects", {})
+
+            if not projects:
+                result = PyQt6.QtWidgets.QMessageBox.question(
+                    self,
+                    "Kein Projekt",
+                    "Kein Projekt gefunden. Möchten Sie ein neues Projekt erstellen?",
+                    PyQt6.QtWidgets.QMessageBox.StandardButton.Yes |
+                    PyQt6.QtWidgets.QMessageBox.StandardButton.No
+                )
+                if result != PyQt6.QtWidgets.QMessageBox.StandardButton.Yes:
+                    logger.error("No projects available, exiting")
+                    sys.exit(1)
                 self.create_new_project()
-            else:
-                logger.error("No projects available, exiting")
-                sys.exit(1)
+                if self.repo:
+                    return
+                continue
 
-        # Set last project
-        if not self.data.get("last_project"):
-            first_project = list(self.data.get("projects").keys())[0]
-            self.data.update({"last_project": first_project})
+            project_name = self.data.get("last_project")
+            if project_name not in projects:
+                project_name = next(iter(projects))
+                self.data["last_project"] = project_name
 
-        project_name = self.data.get("last_project", self.project_drop_down.currentText())
-        project_path = self.data.get("projects", {}).get(project_name, {}).get("path", "")
+            try:
+                self._open_repository(projects[project_name]["path"])
+                self._select_project(project_name)
+                return
+            except Exception as e:
+                logger.error(f"Failed to initialize repository: {e}")
+                PyQt6.QtWidgets.QMessageBox.critical(
+                    self,
+                    "Fehler",
+                    f"Projekt {project_name} konnte nicht geladen werden:\n{e}\n\n"
+                    "Das Projekt wird aus der Konfiguration entfernt."
+                )
+                projects.pop(project_name)
+                self._remove_from_drop_down(project_name)
+                self.write_config()
 
-        if not project_path:
-            logger.error(f"No path found for project {project_name}")
-            PyQt6.QtWidgets.QMessageBox.critical(
-                self,
-                "Fehler",
-                f"Kein Pfad für Projekt {project_name} gefunden"
-            )
-            return
+    def _open_repository(self, project_path: str) -> None:
+        """
+        Open the repository of a project and shut down the previous one.
 
-        try:
-            self.repo = notegit.NoteGit(project_path)
-        except Exception as e:
-            logger.error(f"Failed to initialize repository: {e}")
-            PyQt6.QtWidgets.QMessageBox.critical(
-                self,
-                "Fehler",
-                f"Projekt {project_name} konnte nicht geladen werden:\n{e}\n\n"
-                "Das Projekt wird aus der Konfiguration entfernt."
-            )
-            self.data.get("projects", {}).pop(project_name, None)
-            self.write_config()
-            # Try to initialize another project
-            self._initialize_repository()
+        The old git thread has to be stopped first: Qt aborts the application
+        when a running QThread is garbage collected.
+        """
+        self._close_repository()
+        self.repo = notegit.NoteGit(project_path)
+        self.repo.sync_failed.connect(self.on_sync_failed)
+
+    def _close_repository(self) -> None:
+        """Stop the git thread of the current repository."""
+        if self.repo:
+            self.repo.cleanup()
+            self.repo = None
+
+    def on_sync_failed(self, message: str) -> None:
+        """Show a failed push or pull to the user."""
+        self.statusBar().showMessage(f"Git: {message}", 15000)
+
+    def _select_project(self, project_name: str) -> None:
+        """Select a project in the drop down without triggering a reload."""
+        blocker = PyQt6.QtCore.QSignalBlocker(self.project_drop_down)
+        if self.project_drop_down.findText(project_name) < 0:
+            self.project_drop_down.addItem(project_name)
+        self.project_drop_down.setCurrentText(project_name)
+        blocker.unblock()
+
+    def _remove_from_drop_down(self, project_name: str) -> None:
+        """Remove a project from the drop down without triggering a reload."""
+        blocker = PyQt6.QtCore.QSignalBlocker(self.project_drop_down)
+        self.project_drop_down.removeItem(self.project_drop_down.findText(project_name))
+        blocker.unblock()
 
     def _connect_edit_window_signals(self) -> None:
         """Connect edit window signals to main window handlers."""
@@ -356,12 +394,14 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         self.data.update({"projects": projects})
         self.data.update({"last_project": project_name})
 
+        self.write_config()
+
         # Update UI
-        self.project_drop_down.addItem(project_name)
+        self._select_project(project_name)
 
         # Initialize repository
         try:
-            self.repo = notegit.NoteGit(project_path_str)
+            self._open_repository(project_path_str)
             self.repo.add_file(index_file)
         except Exception as e:
             logger.error(f"Failed to initialize git: {e}")
@@ -385,13 +425,9 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             logger.error(f"No path found for project {new_project_name}")
             return
 
-        # Cleanup old repository
-        if self.repo:
-            self.repo.cleanup()
-
         # Initialize new repository
         try:
-            self.repo = notegit.NoteGit(project_path)
+            self._open_repository(project_path)
         except Exception as e:
             logger.error(f"Failed to load project: {e}")
             PyQt6.QtWidgets.QMessageBox.critical(
@@ -422,11 +458,6 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         if project_highlight:
             self.project_drop_down.setCurrentText(project_highlight)
 
-        # Disconnect any existing connections before connecting
-        try:
-            self.project_drop_down.currentTextChanged.disconnect()
-        except TypeError:
-            pass
         self.project_drop_down.currentTextChanged.connect(self.on_project_change)
 
         # Search box
@@ -486,6 +517,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         # Layout assembly
         vbox.addLayout(hbox)
         vbox.addLayout(hbox2)
+        vbox.addWidget(self.breadcrumb)
         vbox.addWidget(self.web_engine_view)
 
         main_widget = PyQt6.QtWidgets.QWidget()
@@ -525,8 +557,20 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             return
 
         # Create and show dialog (non-modal with .show())
-        self.commit_browser = commitbrowser.CommitBrowserDialog(log_text, self)
+        self.commit_browser = commitbrowser.CommitBrowserDialog(log_text, self._dialog_parent())
+        # The dialog deletes itself when closed, so drop the reference as well
+        self.commit_browser.finished.connect(self._on_commit_browser_closed)
         self.commit_browser.show()
+
+    def _on_commit_browser_closed(self) -> None:
+        """Forget the commit browser after it was closed."""
+        self.commit_browser = None
+
+    def _dialog_parent(self) -> PyQt6.QtWidgets.QWidget:
+        """The editor is modal, dialogs opened from it must be its children."""
+        if self.edit_page_window.isVisible():
+            return self.edit_page_window
+        return self
 
     def on_show_git_config(self) -> None:
         """Show Git configuration dialog."""
@@ -565,7 +609,9 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             return
         
         try:
-            dialog = historyviewer.HistoryViewerDialog(self.repo, file_name, self)
+            dialog = historyviewer.HistoryViewerDialog(
+                self.repo, file_name, self._dialog_parent()
+            )
             dialog.exec()
         except Exception as e:
             logger.error(f"Error opening history viewer: {e}")
@@ -719,9 +765,11 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             logger.error(f"No path for project {project_name}")
             return
 
-        base_url = PyQt6.QtCore.QUrl.fromLocalFile(project_path + os.path.sep)
         full_file_path = os.path.join(project_path, file_name)
         full_file_path = os.path.normpath(full_file_path)
+        # Links are relative to the document. The URL also tells on_url_changed
+        # which file is shown.
+        base_url = PyQt6.QtCore.QUrl.fromLocalFile(full_file_path)
 
         # Security check: ensure file is within project
         try:
@@ -740,7 +788,7 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         file_extension = file_name.split(".")[-1].lower()
 
         # Handle different file types
-        if file_extension in ["htm", "html", "txt", "jpg", "png", "jpeg"]:
+        if file_extension in ["htm", "html", "txt", "md", "jpg", "png", "jpeg", "gif", "svg", "bmp"]:
             logger.info(f"Opening file in webview: {full_file_path}")
             self.web_page.load(
                 PyQt6.QtCore.QUrl(pathlib.Path(full_file_path).absolute().as_uri())
@@ -902,6 +950,26 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
                 )
                 return
 
+            if not url_path.exists() and self.current_file_name:
+                # Accept links that are written relative to the project root
+                document_dir = (project_path / self.current_file_name).parent
+                from_root = (
+                    project_path / os.path.relpath(url_path, document_dir)
+                ).resolve()
+                if from_root.is_relative_to(project_path) and from_root.is_file():
+                    url_path = from_root
+                    relative_path = from_root.relative_to(project_path)
+
+            if url_path.is_dir():
+                index_file = self.data.get("index_file", "index.asciidoc")
+                if not (url_path / index_file).is_file():
+                    self.statusBar().showMessage(
+                        f"Ordner '{relative_path}' hat keine Datei {index_file}", 15000
+                    )
+                    return
+                url_path = url_path / index_file
+                relative_path = relative_path / index_file
+
             if not url_path.is_file():
                 logger.warning(f"File does not exist: {url_path}")
                 file_name = str(relative_path)
@@ -979,25 +1047,49 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
             url_path = pathlib.Path(url.toLocalFile()).resolve()
             project_path_resolved = pathlib.Path(project_path).resolve()
             
-            # Check if file is within project
-            try:
-                relative_path = url_path.relative_to(project_path_resolved)
-                file_name = str(relative_path)
-                
-                # Only update if it's an editable file
-                if file_name.endswith(('.adoc', '.asciidoc')):
-                    self.current_file_name = file_name
-                    logger.debug(f"Current file updated to: {file_name}")
-                    
-                    # Update breadcrumb
-                    self._update_breadcrumb(file_name)
-                    
-            except ValueError:
-                # File outside project, don't update current_file_name
-                pass
-                
+            if not url_path.is_relative_to(project_path_resolved):
+                return
+
+            file_name = str(url_path.relative_to(project_path_resolved))
+            self._update_breadcrumb(file_name)
+
+            # Only update if it's an editable file
+            if file_name.endswith(('.adoc', '.asciidoc')):
+                self.current_file_name = file_name
+                logger.debug(f"Current file updated to: {file_name}")
+
         except Exception as e:
-            logger.debug(f"Could not update current file from URL: {e}")
+            logger.error(f"Could not update current file from URL: {e}")
+
+    def _update_breadcrumb(self, file_name: str) -> None:
+        """
+        Show the position of a file as "project › folder › file".
+
+        The project and all folders with an index file are clickable.
+
+        Args:
+            file_name: Relative path to file, "." for generated pages
+        """
+        project_name = self.project_drop_down.currentText()
+        project_path = pathlib.Path(self.data["projects"][project_name]["path"])
+        index_file = self.data.get("index_file", "index.asciidoc")
+
+        def link(target: str, text: str) -> str:
+            return f'<a href="{html.escape(target)}">{html.escape(text)}</a>'
+
+        crumbs = [link(index_file, project_name)]
+        parts = pathlib.PurePath(file_name).parts
+        for depth, part in enumerate(parts, start=1):
+            index = pathlib.PurePath(*parts[:depth]) / index_file
+            if depth < len(parts) and (project_path / index).is_file():
+                crumbs.append(link(index.as_posix(), part))
+            else:
+                crumbs.append(html.escape(part))
+        self.breadcrumb.setText(" › ".join(crumbs))
+
+    def on_breadcrumb_clicked(self, target: str) -> None:
+        """Open the page of a clicked breadcrumb."""
+        self.load_page(target)
 
     def _get_template_content(self, template_name: str, title: str) -> str:
         """
@@ -1010,8 +1102,6 @@ class Notebook(PyQt6.QtWidgets.QMainWindow):
         Returns:
             Template content as string
         """
-        import datetime
-        
         today = datetime.date.today().strftime("%Y-%m-%d")
         
         templates = {
@@ -1201,7 +1291,6 @@ Lösung:
         else:
             logger.warning("PDF export cancelled")
 
-    @PyQt6.QtCore.pyqtSlot(PyQt6.QtGui.QCloseEvent)
     def closeEvent(self, event: PyQt6.QtGui.QCloseEvent) -> None:
         """
         Handle application close event.
@@ -1211,6 +1300,14 @@ Lösung:
         """
         logger.info("Closing the notebook window")
 
+        # Editor first: it may still save, which needs repository and web view
+        if self.edit_page_window:
+            if self.edit_page_window.isVisible() and not self.edit_page_window.close():
+                event.ignore()
+                return
+            self.edit_page_window.deleteLater()
+            self.edit_page_window = None
+
         # Save geometry
         geometry = self.geometry().getRect()
         self.data.update({"geometry": geometry})
@@ -1219,8 +1316,7 @@ Lösung:
         self.write_config()
 
         # Cleanup repository
-        if self.repo:
-            self.repo.cleanup()
+        self._close_repository()
 
         # Cleanup web view
         if self.web_engine_view:
@@ -1232,17 +1328,9 @@ Lösung:
             self.web_page.deleteLater()
             self.web_page = None
 
-        # Cleanup editor window
-        if self.edit_page_window:
-            self.edit_page_window.close()
-            self.edit_page_window.deleteLater()
-            self.edit_page_window = None
-
         # Cleanup commit browser
         if self.commit_browser:
             self.commit_browser.close()
-            self.commit_browser.deleteLater()
-            self.commit_browser = None
 
 
 class NewFileDialog(PyQt6.QtWidgets.QDialog):

@@ -7,13 +7,17 @@ import logging
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from vaultnotebook.notegit import NoteGit
+
 logger = logging.getLogger(__name__)
 
 
 class HistoryViewerDialog(QtWidgets.QDialog):
     """Dialog for viewing file history and comparing versions."""
 
-    def __init__(self, git_wrapper, file_path: str, parent=None):
+    def __init__(
+        self, git_wrapper: NoteGit, file_path: str, parent: QtWidgets.QWidget | None = None
+    ) -> None:
         """Initialize history viewer dialog.
 
         Args:
@@ -24,7 +28,7 @@ class HistoryViewerDialog(QtWidgets.QDialog):
         super().__init__(parent)
         self.git_wrapper = git_wrapper
         self.file_path = file_path
-        self.commits: list[dict] = []
+        self.commits: list[dict[str, str]] = []
 
         self.setWindowTitle(f"Version history: {file_path}")
         self.setMinimumSize(900, 600)
@@ -188,7 +192,9 @@ class HistoryViewerDialog(QtWidgets.QDialog):
         # Switch to diff tab
         self.tab_widget.setCurrentIndex(1)
 
-    def _format_diff(self, diff: str, older_commit: dict, newer_commit: dict) -> str:
+    def _format_diff(
+        self, diff: str, older_commit: dict[str, str], newer_commit: dict[str, str]
+    ) -> str:
         """Format diff output with header.
 
         Args:
@@ -234,7 +240,13 @@ class HistoryViewerDialog(QtWidgets.QDialog):
 class QuickCompareDialog(QtWidgets.QDialog):
     """Quick dialog to compare current file with last committed version."""
 
-    def __init__(self, git_wrapper, file_path: str, current_content: str, parent=None):
+    def __init__(
+        self,
+        git_wrapper: NoteGit,
+        file_path: str,
+        current_content: str,
+        parent: QtWidgets.QWidget | None = None,
+    ) -> None:
         """Initialize quick compare dialog.
 
         Args:

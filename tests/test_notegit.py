@@ -115,3 +115,12 @@ def test_leftover_commits_are_pushed_on_start(app, tmp_path):
         assert wait_until(lambda: bare.heads[0].commit == repo.head.commit)
     finally:
         note.cleanup()
+
+
+def test_new_project_keeps_existing_gitignore(app, tmp_path):
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    (vault / ".gitignore").write_text("secret\n")
+    note = notegit.NoteGit(str(vault))
+    note.cleanup()
+    assert (vault / ".gitignore").read_text() == "secret\n"

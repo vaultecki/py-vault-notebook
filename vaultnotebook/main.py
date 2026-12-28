@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Main application file for Notebook application.
+
 Handles project management, file viewing, and Git integration.
 """
 
@@ -13,6 +14,7 @@ import os
 import pathlib
 import sys
 import time
+from typing import Any
 
 from PySide6 import QtCore, QtGui, QtWebEngineCore, QtWebEngineWidgets, QtWidgets
 
@@ -24,9 +26,12 @@ from vaultnotebook import (
     historyviewer,
     notegit,
     notehelper,
+    templates,
 )
 
 logger = logging.getLogger(__name__)
+
+LOGO_FILE = pathlib.Path(__file__).resolve().parent / "data" / "logo.svg"
 
 
 class NotebookPage(QtWebEngineCore.QWebEnginePage):
@@ -42,7 +47,7 @@ class NotebookPage(QtWebEngineCore.QWebEnginePage):
 
     def acceptNavigationRequest(
         self,
-        url: QtCore.QUrl,
+        url: QtCore.QUrl | str,
         _type: QtWebEngineCore.QWebEnginePage.NavigationType,
         isMainFrame: bool,
     ) -> bool:
@@ -56,6 +61,7 @@ class NotebookPage(QtWebEngineCore.QWebEnginePage):
         Returns:
             True to allow navigation, False to block it
         """
+        url = QtCore.QUrl(url)
         if _type == QtWebEngineCore.QWebEnginePage.NavigationType.NavigationTypeLinkClicked:
             logger.debug(f"URL clicked: {url.toString()}")
 
@@ -64,7 +70,7 @@ class NotebookPage(QtWebEngineCore.QWebEnginePage):
                 return False
 
             no_fragment = QtCore.QUrl.UrlFormattingOption.RemoveFragment
-            if url.hasFragment() and url.matches(self.url(), no_fragment):
+            if url.hasFragment() and url.matches(self.url(), no_fragment):  # type: ignore[arg-type]
                 return True  # Jump within the current page
 
             if url.isLocalFile():
@@ -81,15 +87,17 @@ class NotebookPage(QtWebEngineCore.QWebEnginePage):
 
 class Notebook(QtWidgets.QMainWindow):
     """Main notebook application window.
+
     Manages projects, files, and provides AsciiDoc viewing and editing.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
 
         # Initialize variables
         self.config_filename: pathlib.Path | None = None
-        self.data: dict = {}
+        self.data: dict[str, Any] = {}
+        self._closed = False
         self.current_file_name: str | None = None
         self.commit_browser: commitbrowser.CommitBrowserDialog | None = None
         self.repo: notegit.NoteGit | None = None
@@ -153,7 +161,7 @@ class Notebook(QtWidgets.QMainWindow):
                     return
                 continue
 
-            project_name = self.data.get("last_project")
+            project_name: str = self.data.get("last_project", "")
             if project_name not in projects:
                 project_name = next(iter(projects))
                 self.data["last_project"] = project_name
@@ -174,7 +182,7 @@ class Notebook(QtWidgets.QMainWindow):
                 self._remove_from_drop_down(project_name)
                 self.write_config()
 
-    def _open_repository(self, project_path: str) -> None:
+    def _open_repository(self, project_path: str) -> notegit.NoteGit:
         """Open the repository of a project and shut down the previous one.
 
         The old git thread has to be stopped first: Qt aborts the application
@@ -183,6 +191,7 @@ class Notebook(QtWidgets.QMainWindow):
         self._close_repository()
         self.repo = notegit.NoteGit(project_path)
         self.repo.sync_failed.connect(self.on_sync_failed)
+        return self.repo
 
     def _close_repository(self) -> None:
         """Stop the git thread of the current repository."""
@@ -236,7 +245,9 @@ class Notebook(QtWidgets.QMainWindow):
             logger.debug(f"Opening link {url.toString()} in external browser")
             QtGui.QDesktopServices.openUrl(url)
 
-    def open_editor_window(self, project_data: dict, project_name: str, file_name: str) -> None:
+    def open_editor_window(
+        self, project_data: dict[str, Any], project_name: str, file_name: str
+    ) -> None:
         """Load data into editor window and show it.
 
         Args:
@@ -304,7 +315,7 @@ class Notebook(QtWidgets.QMainWindow):
             return
 
         try:
-            with open(self.config_filename, "w", encoding="utf-8") as config_file:
+            with self.config_filename.open("w", encoding="utf-8") as config_file:
                 json.dump(self.data, config_file, indent=4)
             logger.debug("Config written successfully")
         except Exception as e:
@@ -378,8 +389,7 @@ class Notebook(QtWidgets.QMainWindow):
 
         # Initialize repository
         try:
-            self._open_repository(project_path_str)
-            self.repo.add_file(index_file)
+            self._open_repository(project_path_str).add_file(index_file)
         except Exception as e:
             logger.error(f"Failed to initialize git: {e}")
             QtWidgets.QMessageBox.warning(
@@ -708,15 +718,14 @@ class Notebook(QtWidgets.QMainWindow):
             logger.error(f"No path for project {project_name}")
             return
 
-        full_file_path = os.path.join(project_path, file_name)
-        full_file_path = os.path.normpath(full_file_path)
+        full_file_path = pathlib.Path(os.path.normpath(pathlib.Path(project_path) / file_name))
         # Links are relative to the document. The URL also tells on_url_changed
         # which file is shown.
-        base_url = QtCore.QUrl.fromLocalFile(full_file_path)
+        base_url = QtCore.QUrl.fromLocalFile(str(full_file_path))
 
         # Security check: ensure file is within project
         try:
-            full_file_path_resolved = pathlib.Path(full_file_path).resolve()
+            full_file_path_resolved = full_file_path.resolve()
             project_path_resolved = pathlib.Path(project_path).resolve()
             full_file_path_resolved.relative_to(project_path_resolved)
         except ValueError:
@@ -742,12 +751,12 @@ class Notebook(QtWidgets.QMainWindow):
             "bmp",
         ]:
             logger.info(f"Opening file in webview: {full_file_path}")
-            self.web_page.load(QtCore.QUrl(pathlib.Path(full_file_path).absolute().as_uri()))
+            self.web_page.load(base_url)
             return
 
         if file_extension in ["pdf", "ppt", "doc", "docx"]:
             logger.info(f"Opening file externally: {full_file_path}")
-            self.on_external_url(QtCore.QUrl(pathlib.Path(full_file_path).absolute().as_uri()))
+            self.on_external_url(base_url)
             return
 
         # Handle AsciiDoc files
@@ -756,17 +765,14 @@ class Notebook(QtWidgets.QMainWindow):
             self.current_file_name = file_name
 
             try:
-                with open(full_file_path, encoding="utf-8") as ascii_file:
-                    text_in = ascii_file.read()
+                text_in = full_file_path.read_text(encoding="utf-8")
             except FileNotFoundError:
                 logger.warning(f"File {full_file_path} not found, creating new")
                 text_in = "== Empty page\n"
 
-                os.makedirs(os.path.dirname(full_file_path), exist_ok=True)
-
                 try:
-                    with open(full_file_path, "w", encoding="utf-8") as ascii_file:
-                        ascii_file.write(text_in)
+                    full_file_path.parent.mkdir(parents=True, exist_ok=True)
+                    full_file_path.write_text(text_in, encoding="utf-8")
                     if self.repo:
                         self.repo.add_file(file_name)
                 except OSError as e:
@@ -785,7 +791,7 @@ class Notebook(QtWidgets.QMainWindow):
                 self.web_page.setHtml(html_text, base_url)
             except Exception as e:
                 logger.error(f"Error converting to HTML: {e}")
-                error_html = f"<h1>Conversion Error</h1><pre>{e}</pre>"
+                error_html = f"<h1>Conversion Error</h1><pre>{html.escape(str(e))}</pre>"
                 self.web_page.setHtml(error_html, base_url)
 
     def on_file_edited(self, file_name: str) -> None:
@@ -836,7 +842,7 @@ class Notebook(QtWidgets.QMainWindow):
                 self, "Note", f"Files of type '{file_extension}' cannot be edited"
             )
 
-    def edit_page_window_geometry(self, geometry: tuple) -> None:
+    def edit_page_window_geometry(self, geometry: tuple[int, int, int, int]) -> None:
         """Save editor window geometry.
 
         Args:
@@ -844,7 +850,7 @@ class Notebook(QtWidgets.QMainWindow):
         """
         self.data.update({"edit_window_geometry": geometry})
 
-    def project_data_update(self, project_data: dict) -> None:
+    def project_data_update(self, project_data: dict[str, Any]) -> None:
         """Update project data.
 
         Args:
@@ -911,7 +917,7 @@ class Notebook(QtWidgets.QMainWindow):
                         url_path.parent.mkdir(parents=True, exist_ok=True)
 
                         # Get template content
-                        initial_content = self._get_template_content(template_name, url_path.stem)
+                        initial_content = templates.get_template(template_name, url_path.stem)
 
                         # Write file
                         url_path.write_text(initial_content, encoding="utf-8")
@@ -1027,161 +1033,6 @@ class Notebook(QtWidgets.QMainWindow):
         base_url = QtCore.QUrl.fromLocalFile(str(folder_path) + "/")
         self.web_page.setHtml(html_text, base_url)
 
-    def _get_template_content(self, template_name: str, title: str) -> str:
-        """Get content for a template.
-
-        Args:
-            template_name: Name of the template
-            title: Title for the document (filename without extension)
-
-        Returns:
-            Template content as string
-        """
-        today = datetime.date.today().strftime("%Y-%m-%d")
-
-        templates = {
-            "empty": f"== {title}\n\n",
-            "meeting": f"""= Meeting: {title}
-:date: {today}
-:attendees: 
-
-== Agenda
-
-* 
-* 
-
-== Discussion
-
-
-
-== Decisions
-
-* 
-
-== Next steps
-
-* [ ] 
-* [ ] 
-
-== Notes
-
-""",
-            "project": f"""= Project: {title}
-:date: {today}
-:status: Planning
-:owner: 
-
-== Overview
-
-Short description of the project.
-
-== Goals
-
-* 
-* 
-
-== Stakeholder
-
-* 
-* 
-
-== Schedule
-
-|===
-|Phase |Start |End |Status
-
-|Planning
-|{today}
-|
-|In progress
-
-|Implementation
-|
-|
-|Planned
-
-|Completion
-|
-|
-|Planned
-|===
-
-== Resources
-
-* 
-
-== Risks
-
-* 
-
-== Links
-
-* 
-
-""",
-            "person": f"""= Person: {title}
-
-== Contact
-
-* Email: 
-* Phone: 
-* Position: 
-
-== Notes
-
-
-
-== Meetings
-
-* link:meetings/[Meeting notes]
-
-== Projects
-
-* 
-
-""",
-            "howto": f"""= How-to: {title}
-:date: {today}
-
-== Overview
-
-Short description of what this how-to explains.
-
-== Requirements
-
-* 
-* 
-
-== Step by step
-
-=== Step 1: 
-
-Description...
-
-[source,bash]
-----
-# Commands go here
-----
-
-=== Step 2: 
-
-Description...
-
-== Troubleshooting
-
-=== Problem: 
-
-Solution:
-
-== See also
-
-* 
-
-""",
-        }
-
-        return templates.get(template_name, templates["empty"])
-
     def on_export_pdf(self) -> None:
         """Export current page to PDF."""
         logger.info("Export clicked")
@@ -1226,15 +1077,16 @@ Solution:
         Args:
             event: Close event
         """
+        if self._closed:
+            return
         logger.info("Closing the notebook window")
 
         # Editor first: it may still save, which needs repository and web view
-        if self.edit_page_window:
-            if self.edit_page_window.isVisible() and not self.edit_page_window.close():
-                event.ignore()
-                return
-            self.edit_page_window.deleteLater()
-            self.edit_page_window = None
+        if self.edit_page_window.isVisible() and not self.edit_page_window.close():
+            event.ignore()
+            return
+        self._closed = True
+        self.edit_page_window.deleteLater()
 
         # Save geometry
         geometry = self.geometry().getRect()
@@ -1250,14 +1102,9 @@ Solution:
         self._close_repository()
 
         # Cleanup web view
-        if self.web_engine_view:
-            self.web_engine_view.setPage(None)
-            self.web_engine_view.deleteLater()
-            self.web_engine_view = None
-
-        if self.web_page:
-            self.web_page.deleteLater()
-            self.web_page = None
+        self.web_engine_view.setPage(None)  # type: ignore[arg-type]
+        self.web_engine_view.deleteLater()
+        self.web_page.deleteLater()
 
         # Cleanup commit browser
         if self.commit_browser:
@@ -1267,7 +1114,7 @@ Solution:
 class NewFileDialog(QtWidgets.QDialog):
     """Dialog for creating a new file with template selection."""
 
-    def __init__(self, file_name: str, parent=None):
+    def __init__(self, file_name: str, parent: QtWidgets.QWidget | None = None) -> None:
         """Initialize new file dialog.
 
         Args:
@@ -1343,15 +1190,16 @@ class NewFileDialog(QtWidgets.QDialog):
         """
         checked_button = self.template_group.checkedButton()
         if checked_button:
-            return checked_button.property("template_id")
+            return str(checked_button.property("template_id"))
         return "empty"
 
 
 class NotebookApp:
     """Main application class."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.app = QtWidgets.QApplication(sys.argv)
+        self.app.setWindowIcon(QtGui.QIcon(str(LOGO_FILE)))
         self.notes = Notebook()
 
     def run(self) -> None:

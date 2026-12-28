@@ -27,9 +27,8 @@ def window(app, tmp_path, isolated_home):
     notebook.show()
     assert wait_until(lambda: heading(notebook) == "Index")
     yield notebook
-    if notebook.web_page:
-        if notebook.edit_page_window:
-            notebook.edit_page_window.changed = False
+    if not notebook._closed:
+        notebook.edit_page_window.changed = False
         notebook.close()
 
 
@@ -284,3 +283,30 @@ def test_breadcrumb_prefers_index_page(window, tmp_path):
     (tmp_path / "vault/sub/index.adoc").write_text("== SubIndex\n")
     window.breadcrumb.linkActivated.emit("sub")
     assert wait_until(lambda: heading(window) == "SubIndex")
+
+
+def test_edit_and_remove_remote(window, monkeypatch):
+    window.repo.add_remote("origin", "/tmp/a.git")
+    dialog = main.gitconfig.GitConfigDialog(window.repo, window)
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: warnings.append(a[-1]))
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: None)
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
+    dialog.on_remove_remote()
+    assert warnings == ["Please select a remote."]
+
+    def edit(remote_dialog):
+        remote_dialog.url_edit.setText("/tmp/b.git")
+        return QtWidgets.QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(main.gitconfig.RemoteEditDialog, "exec", edit)
+    dialog.remotes_table.selectRow(0)
+    dialog.on_edit_remote()
+    assert window.repo.get_remotes() == [{"name": "origin", "url": "/tmp/b.git"}]
+    dialog.remotes_table.selectRow(0)
+    dialog.on_remove_remote()
+    assert window.repo.get_remotes() == []
+
+
+def test_logo_is_a_valid_icon(app):
+    assert not QtGui.QIcon(str(main.LOGO_FILE)).pixmap(32, 32).isNull()

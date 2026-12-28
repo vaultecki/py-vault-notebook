@@ -50,6 +50,7 @@ pythonpath = ["."]
 line-length = 100
 
 [tool.ruff.lint]
+allowed-confusables = ["ℹ", "›"]
 select = [
     "ANN", # type annotations
     "B",   # likely bugs
@@ -67,6 +68,7 @@ select = [
     "UP",  # current Python syntax
 ]
 ignore = [
+    "D107", # __init__ is described by its class
     "PLR0904", "PLR0911", "PLR0912", "PLR0913", "PLR0915", # size limits
 ]
 
@@ -82,6 +84,8 @@ extend-ignore-names = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["ANN", "D", "PLR2004", "S"]
+"vaultnotebook/graphview.py" = ["E501"] # HTML
+"vaultnotebook/templates.py" = ["W291"] # "* " is an empty list item
 
 [tool.mypy]
 strict = true

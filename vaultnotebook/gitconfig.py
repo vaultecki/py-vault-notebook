@@ -7,13 +7,15 @@ import logging
 
 from PySide6 import QtCore, QtWidgets
 
+from vaultnotebook.notegit import NoteGit
+
 logger = logging.getLogger(__name__)
 
 
 class GitConfigDialog(QtWidgets.QDialog):
     """Dialog for Git configuration (remotes, user settings)."""
 
-    def __init__(self, git_wrapper, parent=None):
+    def __init__(self, git_wrapper: NoteGit, parent: QtWidgets.QWidget | None = None) -> None:
         """Initialize Git config dialog.
 
         Args:
@@ -190,16 +192,21 @@ class GitConfigDialog(QtWidgets.QDialog):
                     f"Remote '{name}' could not be added.\nThe name may already exist.",
                 )
 
+    def _selected_remote(self) -> tuple[str, str] | None:
+        """Return name and URL of the selected remote, or tell the user to select one."""
+        row = self.remotes_table.currentRow()
+        name, url = self.remotes_table.item(row, 0), self.remotes_table.item(row, 1)
+        if name is None or url is None:
+            QtWidgets.QMessageBox.warning(self, "No selection", "Please select a remote.")
+            return None
+        return name.text(), url.text()
+
     def on_edit_remote(self) -> None:
         """Edit selected remote."""
-        current_row = self.remotes_table.currentRow()
-
-        if current_row < 0:
-            QtWidgets.QMessageBox.warning(self, "No selection", "Please select a remote.")
+        remote = self._selected_remote()
+        if remote is None:
             return
-
-        name = self.remotes_table.item(current_row, 0).text()
-        url = self.remotes_table.item(current_row, 1).text()
+        name, url = remote
 
         dialog = RemoteEditDialog(name, url, edit_mode=True, parent=self)
 
@@ -220,13 +227,10 @@ class GitConfigDialog(QtWidgets.QDialog):
 
     def on_remove_remote(self) -> None:
         """Remove selected remote."""
-        current_row = self.remotes_table.currentRow()
-
-        if current_row < 0:
-            QtWidgets.QMessageBox.warning(self, "No selection", "Please select a remote.")
+        remote = self._selected_remote()
+        if remote is None:
             return
-
-        name = self.remotes_table.item(current_row, 0).text()
+        name, _ = remote
 
         reply = QtWidgets.QMessageBox.question(
             self,
@@ -263,7 +267,13 @@ class GitConfigDialog(QtWidgets.QDialog):
 class RemoteEditDialog(QtWidgets.QDialog):
     """Dialog for adding/editing a remote."""
 
-    def __init__(self, name: str = "", url: str = "", edit_mode: bool = False, parent=None):
+    def __init__(
+        self,
+        name: str = "",
+        url: str = "",
+        edit_mode: bool = False,
+        parent: QtWidgets.QWidget | None = None,
+    ) -> None:
         """Initialize remote edit dialog.
 
         Args:

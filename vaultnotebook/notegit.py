@@ -23,7 +23,7 @@ class SyncError(Exception):
     """A git network command failed."""
 
 
-class SyncAborted(Exception):
+class SyncAborted(Exception):  # noqa: N818 - not an error
     """The project is being closed, stop syncing."""
 
 
@@ -59,10 +59,10 @@ class GitWorker(QtCore.QObject):
     # A single remote could not be synchronised (user readable message)
     remote_failed = QtCore.Signal(str)
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self._lock = threading.Lock()
-        self._process: subprocess.Popen | None = None
+        self._process: subprocess.Popen[bytes] | None = None
         self._aborted = False
 
     def _run_git(self, repo: git.Repo, *args: str | None) -> None:
@@ -82,7 +82,7 @@ class GitWorker(QtCore.QObject):
             with self._lock:
                 if self._aborted:
                     raise SyncAborted()
-                self._process = subprocess.Popen(
+                self._process = subprocess.Popen(  # noqa: S603 - fixed command, no shell
                     command,
                     cwd=repo.working_dir,
                     stdin=subprocess.DEVNULL,
@@ -217,31 +217,28 @@ class NoteGit(QtCore.QObject):
     trigger_pull = QtCore.Signal(str)
     sync_failed = QtCore.Signal(str)
 
-    def __init__(self, project_path: str):
+    def __init__(self, project_path: str) -> None:
         """Initialize Git wrapper for given project path.
 
         Args:
             project_path: Path to the project directory
 
         Raises:
-            ImportError: If repository cannot be initialized
+            Exception: If the repository cannot be opened or initialized
         """
         super().__init__()
 
         logger.info(f"Initializing git wrapper for path {project_path}")
         self.project_path = project_path
-        self.repo: git.Repo | None = None
-        self.repo_load_ok = False
+        # A new repository has no remote yet, so there is nothing to pull
+        is_new = False
 
         try:
             self.repo = git.Repo(project_path)
-            self.repo_load_ok = True
         except git.exc.InvalidGitRepositoryError:
             logger.info(f"No git repository found at {project_path}, initializing new one")
-            self.init_git(project_path)
-
-        if not self.repo:
-            raise ImportError(f"Failed to initialize git repository at {project_path}")
+            self.repo = self.init_git(project_path)
+            is_new = True
 
         # Setup worker thread
         self.git_thread = QtCore.QThread()
@@ -266,7 +263,7 @@ class NoteGit(QtCore.QObject):
         # Start thread
         self.git_thread.start()
 
-        if self.repo_load_ok:
+        if not is_new:
             logger.info("Repository loaded successfully")
             # Start initial pull asynchronously
             self.trigger_pull.emit(self.project_path)
@@ -356,12 +353,14 @@ class NoteGit(QtCore.QObject):
             logger.error(f"Error reading history of {file_path}: {e}")
             return []
         keys = ("hash", "full_hash", "date", "author", "message")
-        return [dict(zip(keys, line.split("\x1f"))) for line in log.split("\n") if line]
+        return [
+            dict(zip(keys, line.split("\x1f", 4), strict=True)) for line in log.split("\n") if line
+        ]
 
     def get_file_at_commit(self, file_path: str, commit_hash: str) -> str | None:
         """Return the file content at a commit, or None if not available."""
         try:
-            return self.repo.git.show(f"{commit_hash}:{pathlib.Path(file_path).as_posix()}")
+            return str(self.repo.git.show(f"{commit_hash}:{pathlib.Path(file_path).as_posix()}"))
         except Exception as e:
             logger.error(f"Error reading {file_path} at {commit_hash}: {e}")
             return None
@@ -370,14 +369,14 @@ class NoteGit(QtCore.QObject):
         """Diff a file between two commits, or against the working tree (None)."""
         commits = [old_commit] if new_commit is None else [old_commit, new_commit]
         try:
-            return self.repo.git.diff(*commits, "--", file_path)
+            return str(self.repo.git.diff(*commits, "--", file_path))
         except Exception as e:
             logger.error(f"Error diffing {file_path}: {e}")
             return f"Comparison failed:\n{e}"
 
     def _check_dirty_git(self) -> None:
         """Check if git repository has uncommitted changes and commit them."""
-        if not self.repo or _merge_in_progress(self.repo):
+        if _merge_in_progress(self.repo):
             return
 
         logger.info("Checking if git is dirty")
@@ -391,14 +390,18 @@ class NoteGit(QtCore.QObject):
             except Exception as e:
                 logger.error(f"Error checking dirty files: {e}")
 
-    def init_git(self, project_path: str) -> None:
+    @staticmethod
+    def init_git(project_path: str) -> git.Repo:
         """Initialize a new git repository.
 
         Args:
             project_path: Path where to initialize the repository
+
+        Returns:
+            The new repository
         """
         logger.info(f"Initializing git in path {project_path}")
-        self.repo = git.Repo.init(project_path)
+        repo = git.Repo.init(project_path)
 
         # Copy template .gitignore
         script_dir = pathlib.Path(__file__).parent.resolve()
@@ -406,18 +409,20 @@ class NoteGit(QtCore.QObject):
         target_gitignore = pathlib.Path(project_path) / ".gitignore"
 
         try:
-            if template_gitignore.exists():
+            if target_gitignore.exists():
+                logger.info("Keeping the existing .gitignore")
+            elif template_gitignore.exists():
                 logger.info(f"Copying gitignore {template_gitignore} -> {target_gitignore}")
                 shutil.copy(template_gitignore, target_gitignore)
-                self.repo.index.add([str(target_gitignore)])
+                repo.index.add([str(target_gitignore)])
             else:
                 logger.warning(f"Template gitignore not found at {template_gitignore}")
 
-            self.repo.index.commit("Initial commit")
-            self.repo_load_ok = True
+            repo.index.commit("Initial commit")
         except Exception as e:
             logger.error(f"Error during git initialization: {e}")
             raise
+        return repo
 
     def add_file(self, file_name: str) -> None:
         """Add a new file to git and commit.
@@ -425,10 +430,6 @@ class NoteGit(QtCore.QObject):
         Args:
             file_name: Relative path of the file to add
         """
-        if not self.repo:
-            logger.error("Repository not initialized")
-            return
-
         logger.info(f"Adding file {file_name} to git")
         try:
             self.repo.index.add([file_name])
@@ -443,10 +444,6 @@ class NoteGit(QtCore.QObject):
         Args:
             file_name: Relative path of the file to update
         """
-        if not self.repo:
-            logger.error("Repository not initialized")
-            return
-
         logger.info(f"Updating file {file_name}")
         try:
             self.repo.index.add([file_name])
@@ -466,10 +463,6 @@ class NoteGit(QtCore.QObject):
         Returns:
             List of file paths relative to repository root
         """
-        if not self.repo:
-            logger.error("Repository not initialized")
-            return []
-
         try:
             # -z: without it, git escapes names with umlauts
             files = self.repo.git.ls_files("-z").split("\0")
@@ -487,13 +480,10 @@ class NoteGit(QtCore.QObject):
         Returns:
             Formatted string with commit history
         """
-        if not self.repo_load_ok or not self.repo:
-            return "Git repository not loaded."
-
         try:
             log_format = "%h %ad | %s (%an)"
             date_format = "%Y-%m-%d %H:%M"
-            log_string = self.repo.git.log(
+            log_string: str = self.repo.git.log(
                 f"--pretty=format:{log_format}", f"--date=format:{date_format}", f"-n{max_count}"
             )
             return log_string

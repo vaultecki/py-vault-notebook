@@ -7,11 +7,9 @@ from PySide6 import QtWidgets
 
 
 class DocBrowserDialog(QtWidgets.QDialog):
-    """Dialog that displays a searchable list of files
-    and returns the user's selection.
-    """
+    """Dialog to search a file list and select a file."""
 
-    def __init__(self, file_list: list[str], parent=None):
+    def __init__(self, file_list: list[str], parent: QtWidgets.QWidget | None = None) -> None:
         """Initialize document browser dialog.
 
         Args:
@@ -84,7 +82,9 @@ class DocBrowserDialog(QtWidgets.QDialog):
             self.accept()
 
     @staticmethod
-    def get_selected_file(file_list: list[str], parent=None) -> str | None:
+    def get_selected_file(
+        file_list: list[str], parent: QtWidgets.QWidget | None = None
+    ) -> str | None:
         """Open the dialog modally and return the selected file.
 
         Args:

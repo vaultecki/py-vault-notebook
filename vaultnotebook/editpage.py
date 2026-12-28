@@ -7,6 +7,7 @@ import logging
 import os
 import pathlib
 import shutil
+from typing import Any
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
@@ -63,13 +64,13 @@ class EditPage(QtWidgets.QWidget):
     show_commits_requested = QtCore.Signal()
     show_history_requested = QtCore.Signal(str)
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
 
         # Data
-        self.project_data: dict | None = None
-        self.project_name: str | None = None
-        self.file_name: str | None = None
+        self.project_data: dict[str, Any] = {}
+        self.project_name = ""
+        self.file_name = ""
         self.file_list: list[str] = []
         self.changed = False
 
@@ -92,7 +93,7 @@ class EditPage(QtWidgets.QWidget):
         QtGui.QShortcut(QtGui.QKeySequence("Ctrl+S"), self).activated.connect(self.on_save_changes)
         QtGui.QShortcut(QtGui.QKeySequence("ESC"), self).activated.connect(self.close)
 
-    def set_geometry(self, geometry: tuple) -> None:
+    def set_geometry(self, geometry: tuple[int, int, int, int]) -> None:
         """Set window geometry.
 
         Args:
@@ -212,13 +213,7 @@ class EditPage(QtWidgets.QWidget):
         logger.info("Upload clicked")
 
         # Determine import directory
-        import_dir = os.path.expanduser("~")
-        if os.name in ["nt", "windows"]:
-            import_dir = os.path.join(import_dir, "Downloads")
-        else:
-            import_dir = os.path.join(import_dir, "Downloads")
-
-        import_dir = self.project_data.get("import_dir", import_dir)
+        import_dir = self.project_data.get("import_dir", str(pathlib.Path.home() / "Downloads"))
 
         # Select file to upload
         import_file_tuple = QtWidgets.QFileDialog.getOpenFileName(
@@ -229,12 +224,10 @@ class EditPage(QtWidgets.QWidget):
             logger.warning("No file selected for upload")
             return
 
-        import_file = import_file_tuple[0]
-        file_name = os.path.basename(import_file)
-        import_dir = os.path.dirname(import_file)
+        import_file = pathlib.Path(import_file_tuple[0])
 
         # Update import directory in project data
-        self.project_data.update({"import_dir": import_dir})
+        self.project_data.update({"import_dir": str(import_file.parent)})
         self.project_data_changed.emit(self.project_data)
 
         # Get project path
@@ -245,7 +238,7 @@ class EditPage(QtWidgets.QWidget):
             return
 
         # Select target location
-        default_target = os.path.join(copy_dir, file_name)
+        default_target = str(pathlib.Path(copy_dir) / import_file.name)
         copy_file_tuple = QtWidgets.QFileDialog.getSaveFileName(
             self, "Save file to project path", default_target, "*"
         )
@@ -268,7 +261,7 @@ class EditPage(QtWidgets.QWidget):
             target_path.parent.mkdir(parents=True, exist_ok=True)
 
             # Copy file
-            if pathlib.Path(import_file).resolve() != target_path:
+            if import_file.resolve() != target_path:
                 shutil.copy(import_file, target_path)
             logger.info(f"File {import_file} copied to {target_path}")
 
@@ -317,7 +310,7 @@ class EditPage(QtWidgets.QWidget):
             QtWidgets.QMessageBox.warning(self, "Error", "No project data or file name available")
             return
 
-        text_file_path = os.path.join(self.project_data.get("path", ""), self.file_name)
+        text_file_path = pathlib.Path(self.project_data.get("path", "")) / self.file_name
         logger.debug(f"Saving changes to {text_file_path}")
 
         text = self.text_field.toPlainText()
@@ -333,8 +326,7 @@ class EditPage(QtWidgets.QWidget):
 
         # Write file
         try:
-            with open(text_file_path, "w", encoding="utf-8") as text_file:
-                text_file.write(text)
+            text_file_path.write_text(text, encoding="utf-8")
             logger.info(f"File saved: {text_file_path}")
         except Exception as e:
             logger.error(f"Error writing file: {e}")
@@ -345,7 +337,11 @@ class EditPage(QtWidgets.QWidget):
         self.ascii_file_changed.emit(self.file_name)
 
     def load_document(
-        self, project_data: dict, project_name: str, file_name: str, file_list: list[str] = None
+        self,
+        project_data: dict[str, Any],
+        project_name: str,
+        file_name: str,
+        file_list: list[str] | None = None,
     ) -> None:
         """Load a document into the editor.
 

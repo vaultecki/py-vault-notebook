@@ -9,7 +9,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 class CommitBrowserDialog(QtWidgets.QDialog):
     """Simple non-modal dialog that displays Git commit log."""
 
-    def __init__(self, log_text: str, parent=None):
+    def __init__(self, log_text: str, parent: QtWidgets.QWidget | None = None) -> None:
         """Initialize commit browser dialog.
 
         Args:

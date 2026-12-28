@@ -8,6 +8,7 @@ import html
 import io
 import logging
 import os
+import pathlib
 import re
 import time
 import urllib.parse
@@ -19,6 +20,7 @@ import asciidoc
 # Configuration
 MAX_FILE_KB = 300
 FILE_MATCH_WEIGHT = 1.5
+MIN_NAME_SIMILARITY = 0.85
 CACHE_EXPIRY_SECONDS = 300  # 5 minutes
 
 logger = logging.getLogger(__name__)
@@ -27,12 +29,12 @@ logger = logging.getLogger(__name__)
 class SearchIndex:
     """Cache for file contents to improve search performance."""
 
-    def __init__(self, expiry_seconds: int = CACHE_EXPIRY_SECONDS):
-        self.cache: dict[str, str] = {}
-        self.cache_time: dict[str, float] = {}
+    def __init__(self, expiry_seconds: int = CACHE_EXPIRY_SECONDS) -> None:
+        self.cache: dict[pathlib.Path, str] = {}
+        self.cache_time: dict[pathlib.Path, float] = {}
         self.expiry_seconds = expiry_seconds
 
-    def get_file_content(self, file_path: str) -> str | None:
+    def get_file_content(self, file_path: pathlib.Path) -> str | None:
         """Get file content from cache or read from disk.
 
         Args:
@@ -43,10 +45,10 @@ class SearchIndex:
         """
         try:
             # Check if file exists
-            if not os.path.exists(file_path):
+            if not file_path.exists():
                 return None
 
-            mtime = os.path.getmtime(file_path)
+            mtime = file_path.stat().st_mtime
             current_time = time.time()
 
             # Check cache validity
@@ -59,8 +61,7 @@ class SearchIndex:
                 return self.cache[file_path]
 
             # Read file
-            with open(file_path, encoding="utf-8", errors="ignore") as f:
-                content = f.read()
+            content = file_path.read_text(encoding="utf-8", errors="ignore")
 
             # Update cache
             self.cache[file_path] = content
@@ -148,7 +149,7 @@ def search_files(
     _search_index.remove_expired()
 
     for file in files:
-        file_path = os.path.join(project_path, file)
+        file_path = pathlib.Path(project_path) / file
 
         # Skip large/binary files - only check filename
         if not file.endswith((".adoc", ".asciidoc", ".txt", ".md")):
@@ -159,7 +160,7 @@ def search_files(
 
         try:
             # Check file size
-            if os.path.getsize(file_path) > MAX_FILE_KB * 1024:
+            if file_path.stat().st_size > MAX_FILE_KB * 1024:
                 logger.debug(f"Skipping large file: {file}")
                 score = _compute_filename_score(search_l, file)
                 if score > 0:
@@ -207,9 +208,9 @@ def _compute_filename_score(search: str, filename: str) -> float:
         score += 3.0 * FILE_MATCH_WEIGHT
 
     # Similarity-based match, finds the page despite typos
-    stem = os.path.splitext(os.path.basename(fname))[0]
+    stem = pathlib.PurePath(fname).stem
     sim = difflib.SequenceMatcher(None, stem, search).ratio()
-    if sim > 0.85:
+    if sim > MIN_NAME_SIMILARITY:
         score += sim * 2.0 * FILE_MATCH_WEIGHT
 
     return score
@@ -226,7 +227,6 @@ def compute_relevance_score(search: str, filename: str, text: str) -> float:
     Returns:
         Relevance score (higher is better)
     """
-    fname = filename.lower()
     score = 0.0
 
     # -------------------------------
@@ -325,7 +325,7 @@ def resolve_link(source: str, link: str, known_files: Collection[str]) -> str | 
     if not link:
         return None
 
-    target = os.path.normpath(os.path.join(os.path.dirname(source), link))
+    target = os.path.normpath(pathlib.PurePath(source).parent / link)
     target = target.replace(os.path.sep, "/")
     if target not in known_files:
         from_root = os.path.normpath(link).replace(os.path.sep, "/")
@@ -357,7 +357,7 @@ def analyze_wiki_structure(files: list[str], project_path: str) -> dict[str, Any
 
     # Analyze each AsciiDoc file for links
     for file in adoc_files:
-        file_path = os.path.join(project_path, file)
+        file_path = pathlib.Path(project_path) / file
 
         try:
             content = _search_index.get_file_content(file_path)
@@ -406,18 +406,22 @@ def analyze_wiki_structure(files: list[str], project_path: str) -> dict[str, Any
             orphaned.append(file)
 
     # Find wanted files (links to non-existent files)
-    wanted = []
+    wanted: list[dict[str, Any]] = []
     for target_path, source_files in all_links.items():
         # Check if target exists
-        full_path = os.path.join(project_path, target_path)
-        if not os.path.exists(full_path):
+        if not (pathlib.Path(project_path) / target_path).exists():
             wanted.append({"target": target_path, "sources": source_files})
 
     # Categorize orphaned files by type
-    orphaned_by_type = {"documents": [], "images": [], "pdfs": [], "other": []}
+    orphaned_by_type: dict[str, list[str]] = {
+        "documents": [],
+        "images": [],
+        "pdfs": [],
+        "other": [],
+    }
 
     for file in orphaned:
-        ext = os.path.splitext(file)[1].lower()
+        ext = pathlib.PurePath(file).suffix.lower()
         if ext in [".adoc", ".asciidoc", ".txt", ".md"]:
             orphaned_by_type["documents"].append(file)
         elif ext in [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg"]:

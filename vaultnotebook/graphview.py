@@ -8,6 +8,7 @@ import logging
 import os
 import pathlib
 import re
+from typing import Any
 
 from vaultnotebook import notehelper
 
@@ -18,7 +19,7 @@ logger = logging.getLogger(__name__)
 D3_FILE = pathlib.Path(__file__).resolve().parent / "data" / "d3.min.js"
 
 
-def _to_script_json(value) -> str:
+def _to_script_json(value: object) -> str:
     """Serialize for use inside <script>; file names must not end the tag."""
     return json.dumps(value).replace("<", "\\u003c")
 
@@ -55,7 +56,7 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
             background: #f5f5f5;
         }}
-        
+
         #graph-container {{
             width: 100%;
             height: calc(100vh - 120px);
@@ -64,7 +65,7 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
             box-shadow: 0 2px 8px rgba(0,0,0,0.1);
             position: relative;
         }}
-        
+
         .controls {{
             margin-bottom: 15px;
             padding: 15px;
@@ -72,55 +73,55 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
             border-radius: 8px;
             box-shadow: 0 2px 8px rgba(0,0,0,0.1);
         }}
-        
+
         .controls h2 {{
             margin: 0 0 10px 0;
             font-size: 20px;
             color: #333;
         }}
-        
+
         .controls p {{
             margin: 5px 0;
             color: #666;
             font-size: 13px;
         }}
-        
+
         .node {{
             cursor: pointer;
             stroke: #fff;
             stroke-width: 2px;
         }}
-        
+
         .node.index {{
             fill: #e74c3c;
         }}
-        
+
         .node.document {{
             fill: #3498db;
         }}
-        
+
         .node.orphan {{
             fill: #95a5a6;
         }}
-        
+
         .node:hover {{
             stroke: #000;
             stroke-width: 3px;
         }}
-        
+
         .link {{
             stroke: #999;
             stroke-opacity: 0.6;
             stroke-width: 1.5px;
         }}
-        
+
         .label {{
             font-size: 11px;
             pointer-events: none;
             text-anchor: middle;
             fill: #333;
         }}
-        
+
         .tooltip {{
             position: absolute;
             padding: 10px;
@@ -132,7 +133,7 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
             display: none;
             z-index: 1000;
         }}
-        
+
         .legend {{
             position: absolute;
             top: 20px;
@@ -143,13 +144,13 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
             box-shadow: 0 2px 8px rgba(0,0,0,0.1);
             font-size: 12px;
         }}
-        
+
         .legend-item {{
             margin: 8px 0;
             display: flex;
             align-items: center;
         }}
-        
+
         .legend-color {{
             width: 16px;
             height: 16px;
@@ -164,7 +165,7 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
         <p>Interactive view of the wiki structure. Drag nodes to rearrange them, click a node to open the page.</p>
         <p><strong>Nodes:</strong> {len(nodes)} pages | <strong>Connections:</strong> {len(links)} links</p>
     </div>
-    
+
     <div id="graph-container">
         <div class="legend">
             <div class="legend-item">
@@ -182,31 +183,31 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
         </div>
     </div>
     <div class="tooltip" id="tooltip"></div>
-    
+
     <script>
         const nodes = {nodes_json};
         const links = {links_json};
-        
+
         const container = document.getElementById('graph-container');
         const width = container.clientWidth;
         const height = container.clientHeight;
-        
+
         const svg = d3.select('#graph-container')
             .append('svg')
             .attr('width', width)
             .attr('height', height);
-        
+
         const g = svg.append('g');
-        
+
         // Zoom behavior
         const zoom = d3.zoom()
             .scaleExtent([0.1, 4])
             .on('zoom', (event) => {{
                 g.attr('transform', event.transform);
             }});
-        
+
         svg.call(zoom);
-        
+
         // Force simulation
         const simulation = d3.forceSimulation(nodes)
             .force('link', d3.forceLink(links)
@@ -215,7 +216,7 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
             .force('charge', d3.forceManyBody().strength(-300))
             .force('center', d3.forceCenter(width / 2, height / 2))
             .force('collision', d3.forceCollide().radius(30));
-        
+
         // Links
         const link = g.append('g')
             .selectAll('line')
@@ -223,7 +224,7 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
             .enter()
             .append('line')
             .attr('class', 'link');
-        
+
         // Nodes
         const node = g.append('g')
             .selectAll('circle')
@@ -239,7 +240,7 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
             .on('click', clicked)
             .on('mouseover', showTooltip)
             .on('mouseout', hideTooltip);
-        
+
         // Labels
         const label = g.append('g')
             .selectAll('text')
@@ -249,44 +250,44 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
             .attr('class', 'label')
             .attr('dy', -15)
             .text(d => d.label);
-        
+
         simulation.on('tick', () => {{
             link
                 .attr('x1', d => d.source.x)
                 .attr('y1', d => d.source.y)
                 .attr('x2', d => d.target.x)
                 .attr('y2', d => d.target.y);
-            
+
             node
                 .attr('cx', d => d.x)
                 .attr('cy', d => d.y);
-            
+
             label
                 .attr('x', d => d.x)
                 .attr('y', d => d.y);
         }});
-        
+
         function dragstarted(event, d) {{
             if (!event.active) simulation.alphaTarget(0.3).restart();
             d.fx = d.x;
             d.fy = d.y;
         }}
-        
+
         function dragged(event, d) {{
             d.fx = event.x;
             d.fy = event.y;
         }}
-        
+
         function dragended(event, d) {{
             if (!event.active) simulation.alphaTarget(0);
             d.fx = null;
             d.fy = null;
         }}
-        
+
         function clicked(event, d) {{
             openPage(d.id);
         }}
-        
+
         function openPage(id) {{
             // A real link click, so that the application handles navigation
             const a = document.createElement('a');
@@ -295,7 +296,7 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
             a.click();
             a.remove();
         }}
-        
+
         function showTooltip(event, d) {{
             const tooltip = document.getElementById('tooltip');
             tooltip.style.display = 'block';
@@ -306,7 +307,7 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
                 Incoming links: ${{d.inLinks}}
                 Outgoing links: ${{d.outLinks}}`;
         }}
-        
+
         function hideTooltip() {{
             document.getElementById('tooltip').style.display = 'none';
         }}
@@ -317,7 +318,9 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
     return html
 
 
-def _analyze_wiki_links(files: list[str], project_path: str) -> tuple[list[dict], list[dict]]:
+def _analyze_wiki_links(
+    files: list[str], project_path: str
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Analyze wiki to extract nodes and links for graph.
 
     Args:
@@ -336,12 +339,11 @@ def _analyze_wiki_links(files: list[str], project_path: str) -> tuple[list[dict]
     all_targets: set[str] = set()
 
     for file in adoc_files:
-        file_path = os.path.join(project_path, file)
+        file_path = pathlib.Path(project_path) / file
         file_links[file] = set()
 
         try:
-            with open(file_path, encoding="utf-8", errors="ignore") as f:
-                content = f.read()
+            content = file_path.read_text(encoding="utf-8", errors="ignore")
 
             # Find all links
             links = re.findall(r"link:([^\[]+)\[", content)
@@ -368,7 +370,7 @@ def _analyze_wiki_links(files: list[str], project_path: str) -> tuple[list[dict]
         incoming_links[normalized] = 0
 
     # Count incoming links
-    for source, targets in file_links.items():
+    for targets in file_links.values():
         for target in targets:
             if target in incoming_links:
                 incoming_links[target] += 1
@@ -376,7 +378,7 @@ def _analyze_wiki_links(files: list[str], project_path: str) -> tuple[list[dict]
     # Create nodes
     for file in adoc_files:
         normalized = file.replace(os.path.sep, "/")
-        label = os.path.basename(file).replace(".adoc", "").replace(".asciidoc", "")
+        label = pathlib.PurePath(file).stem
 
         # Determine node type
         if file.endswith(("index.adoc", "index.asciidoc")):

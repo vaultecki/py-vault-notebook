@@ -9,7 +9,7 @@ files in a folder of your choice, and every change is versioned with git.
 There is no account and no cloud service: to sync between computers, add any
 git remote.
 
-![A page in VaultNotebook](docs/page.png)
+![A page in VaultNotebook](vaultnotebook/data/manual/page.png)
 
 ## Features
 
@@ -23,7 +23,7 @@ git remote.
 - **PDF export** of the current page
 - **Several projects**, each in its own folder and git repository
 
-![Graph of a project](docs/graph.png)
+![Graph of a project](vaultnotebook/data/manual/graph.png)
 
 ## Installation
 
@@ -43,6 +43,9 @@ git repository yet, one is created, together with a start page `index.asciidoc`.
 
 ## Usage
 
+The [manual](vaultnotebook/data/manual/manual.adoc) explains everything step by
+step. In the app, *Help* opens it. This is the short version:
+
 ### Toolbar
 
 | Button | Function |
@@ -55,6 +58,7 @@ git repository yet, one is created, together with a start page `index.asciidoc`.
 | Add / New Project | Add a folder as a project |
 | Export | Save the current page as PDF |
 | Edit Page | Open the current page in the editor |
+| Help | The manual |
 
 The path above the page is clickable. A folder opens its index page, or a list
 of its files if it has none.

@@ -12,6 +12,7 @@
 
 ### Added
 - Logo
+- Manual, opened with the new button *Help*
 
 ### Fixed
 - An existing `.gitignore` was overwritten when a folder became a project

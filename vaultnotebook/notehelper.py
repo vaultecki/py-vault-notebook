@@ -22,16 +22,32 @@ MAX_FILE_KB = 300
 FILE_MATCH_WEIGHT = 1.5
 MIN_NAME_SIMILARITY = 0.85
 CACHE_EXPIRY_SECONDS = 300  # 5 minutes
+MTIME_PRECISION_SECONDS = 2  # FAT is the least precise
+
+# Parts of a document in which AsciiDoc does not look for links
+BLOCKS_WITHOUT_LINKS = re.compile(
+    r"^(/{4,}|-{4,}|\.{4,}|\+{4,})[ \t]*\n.*?(?:^\1[ \t]*$|\Z)", re.MULTILINE | re.DOTALL
+)
+COMMENT_LINES = re.compile(r"^//(?!/).*$", re.MULTILINE)
+LITERAL_TEXT = re.compile(r"(?<!\w)`[^`\n]+`(?!\w)")
+ATTRIBUTES = re.compile(r"^:([\w-]+):[ \t]+(.+?)[ \t]*$", re.MULTILINE)
+LINKS = re.compile(r"(?<![\\\w-])link:([^\s\[]+)\[")
+IMAGES = re.compile(r"(?<![\\\w-])image::?([^\s\[:][^\s\[]*)\[")
 
 logger = logging.getLogger(__name__)
 
 
 class SearchIndex:
-    """Cache for file contents to improve search performance."""
+    """Cache for file contents to improve search performance.
 
-    def __init__(self, expiry_seconds: int = CACHE_EXPIRY_SECONDS) -> None:
-        self.cache: dict[pathlib.Path, str] = {}
-        self.cache_time: dict[pathlib.Path, float] = {}
+    A cached text is used while size and modification time of the file stay the same.
+    File systems store that time with limited precision, so a file that was changed
+    just before reading it is read again the next time.
+    """
+
+    def __init__(self, expiry_seconds: float = CACHE_EXPIRY_SECONDS) -> None:
+        # path -> (text, (modification time, size), time of reading)
+        self.cache: dict[pathlib.Path, tuple[str, tuple[int, int], float]] = {}
         self.expiry_seconds = expiry_seconds
 
     def get_file_content(self, file_path: pathlib.Path) -> str | None:
@@ -44,31 +60,24 @@ class SearchIndex:
             File content as string or None if error
         """
         try:
-            # Check if file exists
-            if not file_path.exists():
-                return None
+            stat = file_path.stat()
+            signature = (stat.st_mtime_ns, stat.st_size)
+            now = time.time()
 
-            mtime = file_path.stat().st_mtime
-            current_time = time.time()
+            cached = self.cache.get(file_path)
+            if cached and cached[1] == signature and now - cached[2] < self.expiry_seconds:
+                return cached[0]
 
-            # Check cache validity
-            if (
-                file_path in self.cache
-                and file_path in self.cache_time
-                and self.cache_time[file_path] >= mtime
-                and (current_time - self.cache_time[file_path]) < self.expiry_seconds
-            ):
-                return self.cache[file_path]
-
-            # Read file
             content = file_path.read_text(encoding="utf-8", errors="ignore")
-
-            # Update cache
-            self.cache[file_path] = content
-            self.cache_time[file_path] = current_time
-
+            if abs(now - stat.st_mtime) > MTIME_PRECISION_SECONDS:
+                self.cache[file_path] = (content, signature, now)
+            else:
+                self.cache.pop(file_path, None)
             return content
 
+        except FileNotFoundError:
+            self.cache.pop(file_path, None)
+            return None
         except Exception as e:
             logger.error(f"Error reading file {file_path}: {e}")
             return None
@@ -76,24 +85,18 @@ class SearchIndex:
     def clear_cache(self) -> None:
         """Clear the entire cache."""
         self.cache.clear()
-        self.cache_time.clear()
         logger.info("Search cache cleared")
 
     def remove_expired(self) -> None:
         """Remove expired entries from cache."""
-        current_time = time.time()
-        expired_keys = [
-            key
-            for key, timestamp in self.cache_time.items()
-            if (current_time - timestamp) >= self.expiry_seconds
+        now = time.time()
+        expired = [
+            path for path, entry in self.cache.items() if now - entry[2] >= self.expiry_seconds
         ]
-
-        for key in expired_keys:
-            self.cache.pop(key, None)
-            self.cache_time.pop(key, None)
-
-        if expired_keys:
-            logger.info(f"Removed {len(expired_keys)} expired cache entries")
+        for path in expired:
+            del self.cache[path]
+        if expired:
+            logger.info(f"Removed {len(expired)} expired cache entries")
 
 
 # Global search index instance
@@ -126,22 +129,20 @@ def search_files(
     search_text: str,
     files: list[str],
     project_path: str,
-    cut_off: float = 0.8,
     max_results: int = 50,
 ) -> str:
-    """Search for text in files with semantic ranking.
+    """Weighted full-text search: matches in names and headings count more.
 
     Args:
         search_text: Text to search for
         files: List of file paths to search in
         project_path: Base path of the project
-        cut_off: Minimum relevance score (currently unused)
         max_results: Maximum number of results to return
 
     Returns:
         AsciiDoc formatted search results
     """
-    logger.info(f"Semantic search for: {search_text}")
+    logger.info(f"Searching for: {search_text}")
     search_l = search_text.lower()
     results: list[tuple[str, float]] = []
 
@@ -178,7 +179,7 @@ def search_files(
                 results.append((file, score))
 
         except Exception as e:
-            logger.error(f"Error in semantic search for {file}: {e}")
+            logger.error(f"Error searching {file}: {e}")
 
     # Sort by descending score
     results.sort(key=lambda x: x[1], reverse=True)
@@ -303,6 +304,28 @@ def clear_search_cache() -> None:
     _search_index.clear_cache()
 
 
+def _find_targets(pattern: re.Pattern[str], text: str) -> list[str]:
+    """Find the targets of a macro, without comments, code and unknown attributes."""
+    attributes = dict(ATTRIBUTES.findall(text))
+    for ignored in (BLOCKS_WITHOUT_LINKS, COMMENT_LINES, LITERAL_TEXT):
+        text = ignored.sub("", text)
+    targets = [
+        re.sub(r"\{([\w-]+)\}", lambda m: attributes.get(m[1], m[0]), target)
+        for target in pattern.findall(text)
+    ]
+    return [target for target in targets if "{" not in target]
+
+
+def find_links(text: str) -> list[str]:
+    """List the targets of all links (link:target[text]) in an AsciiDoc text."""
+    return _find_targets(LINKS, text)
+
+
+def find_images(text: str) -> list[str]:
+    """List the targets of all images (image:target[], image::target[]) in an AsciiDoc text."""
+    return _find_targets(IMAGES, text)
+
+
 def resolve_link(source: str, link: str, known_files: Collection[str]) -> str | None:
     """Resolve a link the way the viewer does.
 
@@ -364,16 +387,7 @@ def analyze_wiki_structure(files: list[str], project_path: str) -> dict[str, Any
             if not content:
                 continue
 
-            # Find all AsciiDoc links: link:target[text]
-            link_matches = re.findall(r"link:([^\[]+)\[", content)
-
-            # Find all image references: image:target[] or image::target[]
-            image_matches = re.findall(r"image::?([^\[]+)\[", content)
-
-            # Combine all references
-            all_matches = link_matches + image_matches
-
-            for link in all_matches:
+            for link in find_links(content) + find_images(content):
                 target_path = resolve_link(file, link, all_files)
                 if target_path is None:
                     continue

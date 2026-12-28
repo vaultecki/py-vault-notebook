@@ -349,7 +349,7 @@ logger.debug(f"Project: {project_path}")
 ```python
 def search_files(search_text: str, files: List[str], project_path: str) -> str:
     """
-    Search for text in files with semantic ranking.
+    Weighted full-text search: matches in names and headings count more.
 
     Args:
         search_text: Text to search for

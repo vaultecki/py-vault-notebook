@@ -3,9 +3,18 @@
 ## Unreleased
 
 ### Changed
+- The app is a Python package: install it with `pip install .` and start it with `vaultnotebook`.
+  `python main.py` and `requirements.txt` no longer exist
+- Python 3.12 or newer is required
 - The user interface and the page templates are in English
 - README rewritten, overview of third-party licenses added
 - Search no longer needs the package `jaro-winkler` (GPL-3.0) and finds page names despite typos
+
+### Added
+- Logo
+
+### Fixed
+- An existing `.gitignore` was overwritten when a folder became a project
 
 ## Version 0.2.0 - 2026-12-28
 

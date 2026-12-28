@@ -1,3 +1,5 @@
+<img src="vaultnotebook/data/logo.svg" alt="" width="96">
+
 # VaultNotebook
 
 [![Tests](https://github.com/vaultecki/py-vault-notebook/actions/workflows/tests.yml/badge.svg)](https://github.com/vaultecki/py-vault-notebook/actions/workflows/tests.yml)
@@ -25,15 +27,15 @@ git remote.
 
 ## Installation
 
-You need Python 3.10 or newer and [git](https://git-scm.com/).
+You need Python 3.12 or newer and [git](https://git-scm.com/).
 
 ```bash
 git clone https://github.com/vaultecki/py-vault-notebook.git
 cd py-vault-notebook
 python -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-python main.py
+pip install .
+vaultnotebook
 ```
 
 On first start the app asks for a folder for your first project. If it is not a
@@ -107,18 +109,26 @@ The file holds the list of projects and window positions, no notes.
 ## Development
 
 ```bash
-pip install pytest
-python -m pytest tests
+python -m pip install --upgrade pip    # --group needs pip 25.1 or newer
+pip install -e . --group dev
+pytest                # tests
+ruff check .          # code style and likely bugs
+ruff format .         # formatting
+mypy                  # types
 ```
+
+With `-e` the app runs from this folder, so changes take effect without
+installing again. All checks also run on GitHub for every pull request.
 
 The tests need no display and use neither your settings nor your notes.
 
-| File | Content |
+| File in `vaultnotebook/` | Content |
 |---|---|
 | `main.py` | Main window, projects, navigation |
 | `editpage.py` | Editor |
 | `notegit.py` | Git access, sync in a background thread |
 | `notehelper.py` | AsciiDoc conversion, search, maintenance page |
+| `templates.py` | Content of new pages |
 | `graphview.py` | Graph |
 | `historyviewer.py`, `commitbrowser.py` | Version history and commit list |
 | `gitconfig.py`, `docbrowser.py` | Dialogs for git settings and file selection |

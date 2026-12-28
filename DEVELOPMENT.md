@@ -136,20 +136,20 @@ def load_document(
 ### File Structure
 ```
 .
-├── main.py              # Application entry point
-├── editpage.py          # Document editor
-├── notegit.py           # Git integration
-├── notehelper.py        # Utilities (conversion, search)
-├── commitbrowser.py     # Commit history viewer
-├── docbrowser.py        # Document selector
-├── historyviewer.py     # Versions of a file
-├── gitconfig.py         # Git remotes and user
-├── graphview.py         # Graph of pages and links
+├── pyproject.toml       # Dependencies, settings for ruff, mypy and pytest
 ├── tests/               # Test suite
-├── requirements.txt     # Dependencies
-└── data/
-    ├── d3.min.js        # Used by graphview.py
-    └── template_gitignore
+└── vaultnotebook/
+    ├── main.py          # Main window and start of the application
+    ├── editpage.py      # Document editor
+    ├── notegit.py       # Git integration
+    ├── notehelper.py    # Conversion, search, maintenance page
+    ├── templates.py     # Content of new pages
+    ├── commitbrowser.py # Commit list
+    ├── historyviewer.py # Versions of a file
+    ├── gitconfig.py     # Git remotes and user
+    ├── docbrowser.py    # Document selector
+    ├── graphview.py     # Graph of pages and links
+    └── data/            # Logo, D3, template for .gitignore
 ```
 
 ### Class Hierarchy
@@ -224,7 +224,7 @@ def search_files(...):
 
 ```python
 import pytest
-from notehelper import compute_relevance_score
+from vaultnotebook.notehelper import compute_relevance_score
 
 
 def test_filename_match():
@@ -390,8 +390,8 @@ Closes #123
 - [ ] Version number updated
 - [ ] CHANGELOG.md updated
 - [ ] Documentation reviewed
-- [ ] Dependencies updated in requirements.txt
-- [ ] Code formatted with black
+- [ ] Dependencies updated in pyproject.toml
+- [ ] Code formatted with ruff
 - [ ] Type hints checked with mypy
 - [ ] Security scan completed
 - [ ] Performance benchmarks run

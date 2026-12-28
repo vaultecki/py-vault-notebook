@@ -113,8 +113,9 @@ works as well. Clicking a link to a missing page offers to create it.
 ### Sync and conflicts
 
 The app commits every saved page and pushes it to all remotes in the background.
-Without a connection your changes stay committed locally and are pushed on a
-later start. Problems are shown in the status bar.
+Without a connection your changes stay committed locally and are pushed
+later. The status bar always shows the state. Click it to sync now or to see the
+reason of a problem.
 
 If the same page was changed on two computers, git cannot always merge the
 changes. The app then undoes the pull, so your notes stay as they are, and
@@ -128,8 +129,8 @@ The file holds the list of projects and window positions, no notes.
 
 ## Troubleshooting
 
-- **Notes are not synced:** run `git pull` and `git push` in the project folder.
-  Git shows the reason there, for example a missing SSH key.
+- **Notes are not synced:** click the state in the status bar. It shows the
+  message of git, for example about a missing SSH key.
 - **A file is missing in the search:** only files known to git are searched.
   Files over 300 KB are only found by name.
 

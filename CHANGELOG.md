@@ -1,5 +1,17 @@
 # Changelog - VaultNotebook
 
+## Unreleased
+
+### Added
+- The status bar always shows the state of the sync, for example *Server not reachable*,
+  *Login failed* or *Merge conflict*. A click explains the problem or syncs now
+- Leftover changes are committed before syncing, including deleted files
+
+### Fixed
+- Saving while changes were merged in the background could lose a commit
+- A new page whose commit failed was never committed
+- Notes changed on two computers did not sync if git had no setting for `pull.rebase`
+
 ## Version 0.3.0 - 2026-12-28
 
 ### Changed

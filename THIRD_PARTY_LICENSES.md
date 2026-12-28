@@ -31,20 +31,18 @@ program. Only the Flatpak contains it.
 
 ## The Flatpak package
 
-The Flatpak contains VaultNotebook, git and the Python packages listed above. It
-uses PySide6 and Qt from
-[io.qt.PySide.BaseApp](https://github.com/flathub/io.qt.PySide.BaseApp) and the KDE
-runtime. The package as a whole is distributed under the terms of the GPL version 3.
-The license texts are in `/app/share/licenses` inside the package. The
-[manifest](flatpak/io.github.vaultecki.VaultNotebook.yaml) lists the exact source of
-every component.
+The Flatpak contains more than this repository: git, asciidoc-py, PySide6 and
+Qt WebEngine with Chromium. [flatpak/licenses/NOTICE.md](flatpak/licenses/NOTICE.md)
+lists its components with their licenses and source code. It is part of the package,
+together with the license texts. The app in the package is distributed under the
+terms of the GPL version 3.
 
 ## Distributing a packaged version
 
 This is a summary, not legal advice.
 
 - A package such as an AppImage or exe that contains `asciidoc` has to be
-  distributed as a whole under the terms of the **GPL version 3**. Version 2 is
+  distributed under the terms of the **GPL version 3**. Version 2 is
   not an option, because it is not compatible with the Apache License 2.0. The
   source code of this repository stays under the Apache License 2.0.
 - The package has to include the license texts of all components, and the

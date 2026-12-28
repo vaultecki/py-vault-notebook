@@ -186,4 +186,5 @@ Copyright 2025-2026 ecki. Licensed under the [Apache License 2.0](LICENSE).
 
 The libraries used have their own licenses, some of them GPL and LGPL. See
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md), especially before you
-distribute a packaged version.
+distribute a packaged version. The app in the Flatpak is distributed under the
+[GPL version 3](flatpak/licenses/NOTICE.md).

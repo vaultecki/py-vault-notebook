@@ -3,7 +3,7 @@
 <component type="desktop-application">
   <id>io.github.vaultecki.VaultNotebook</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>Apache-2.0 AND GPL-2.0-or-later AND GPL-2.0-only AND BSD-3-Clause AND ISC</project_license>
+  <project_license>Apache-2.0 AND GPL-2.0-or-later AND GPL-2.0-only AND LGPL-3.0-only AND BSD-3-Clause AND ISC</project_license>
   <name>VaultNotebook</name>
   <summary>Desktop wiki for your own notes</summary>
   <developer id="io.github.vaultecki">

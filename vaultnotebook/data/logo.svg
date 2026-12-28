@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="VaultNotebook">
+  <!-- Copyright 2026 ecki, SPDX-License-Identifier: Apache-2.0 -->
   <!-- back cover and spine -->
   <path d="M52 12h156a16 16 0 0 1 16 16v200a16 16 0 0 1-16 16H60a28 28 0 0 1-28-28V32a20 20 0 0 1 20-20z" fill="#14565e"/>
   <!-- pages -->

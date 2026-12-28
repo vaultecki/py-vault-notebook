@@ -1,3 +1,6 @@
+# Copyright 2025-2026 ecki
+# SPDX-License-Identifier: Apache-2.0
+
 # Built by .github/workflows/flatpak.yml
 id: io.github.vaultecki.VaultNotebook
 runtime: org.kde.Platform
@@ -44,6 +47,9 @@ modules:
       - NO_PYTHON=1
       - NO_TCLTK=1
       - USE_LIBPCRE2=1
+    post-install:
+      - install -Dm644 COPYING /app/share/licenses/$FLATPAK_ID/git.COPYING
+      - install -Dm644 LGPL-2.1 /app/share/licenses/$FLATPAK_ID/git.LGPL-2.1
     sources:
       - type: archive
         url: https://mirrors.edge.kernel.org/pub/software/scm/git/git-2.56.1.tar.xz
@@ -76,7 +82,7 @@ modules:
       - install -Dm644 vaultnotebook/data/logo.svg /app/share/icons/hicolor/scalable/apps/$FLATPAK_ID.svg
       - install -Dm644 flatpak/$FLATPAK_ID.desktop -t /app/share/applications
       - install -Dm644 flatpak/$FLATPAK_ID.metainfo.xml -t /app/share/metainfo
-      - install -Dm644 LICENSE THIRD_PARTY_LICENSES.md flatpak/GPL-3.0.txt -t /app/share/licenses/$FLATPAK_ID
+      - install -Dm644 LICENSE flatpak/licenses/* vaultnotebook/data/d3.LICENSE -t /app/share/licenses/$FLATPAK_ID
     sources:
       - type: dir
         path: ..

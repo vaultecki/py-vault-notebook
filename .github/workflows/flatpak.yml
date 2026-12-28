@@ -1,3 +1,6 @@
+# Copyright 2025-2026 ecki
+# SPDX-License-Identifier: Apache-2.0
+
 name: Flatpak
 
 # Builds the package for every published release and attaches it there.
@@ -69,6 +72,23 @@ jobs:
           sudo apt-get install -y --no-install-recommends flatpak
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive ./VaultNotebook*.flatpak
+      - name: Check that the license texts are included
+        run: |
+          flatpak run --command=sh "$APP_ID" -c '
+            set -e
+            cd "/app/share/licenses/$FLATPAK_ID"
+            for file in LICENSE NOTICE.md GPL-3.0.txt LGPL-3.0.txt d3.LICENSE git.COPYING git.LGPL-2.1; do
+              test -s "$file" || { echo "missing: $file"; exit 1; }
+            done
+            cd /app/lib/python3.*/site-packages
+            for package in asciidoc gitdb gitpython smmap vaultnotebook; do
+              find "$package"-*.dist-info -iname "LICENSE*" -size +0 | grep . || { echo "missing: $package"; exit 1; }
+            done
+            echo "Installed Python packages:"
+            ls -d ./*.dist-info
+            echo "License folders:"
+            ls /app/share/licenses /app/share/licenses/*
+          '
       - name: Run the test suite inside the package
         run: |
           pip install --target test-tools pytest
@@ -103,6 +123,15 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: flatpak
+      - uses: actions/checkout@v7
+        with:
+          path: source
+      - name: Get the source code of the git version in the package
+        run: |
+          url=$(grep -oE 'https://.*/git-[0-9.]+\.tar\.xz' source/flatpak/*.yaml)
+          sum=$(grep -A1 -F "$url" source/flatpak/*.yaml | grep -oE '[0-9a-f]{64}')
+          curl -sSfLO "$url"
+          echo "$sum  $(basename "$url")" | sha256sum -c
       - name: Attach the package to the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -110,4 +139,4 @@ jobs:
         run: |
           mv VaultNotebook*.flatpak "VaultNotebook-${TAG#v}-x86_64.flatpak"
           sha256sum VaultNotebook-*.flatpak > "VaultNotebook-${TAG#v}-x86_64.flatpak.sha256"
-          gh release upload "$TAG" VaultNotebook-* --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" VaultNotebook-* git-*.tar.xz --repo "$GITHUB_REPOSITORY"

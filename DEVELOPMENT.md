@@ -149,6 +149,7 @@ def load_document(
     ├── editpage.py      # Document editor
     ├── notegit.py       # Git integration
     ├── converter.py     # Conversion of AsciiDoc to HTML
+    ├── background.py    # Slow work in another thread
     ├── safeasciidoc.py  # AsciiDoc without commands, includes and scripts
     ├── search.py        # Weighted full-text search
     ├── textcache.py     # Cache for the text of pages

@@ -3,9 +3,13 @@
 
 """Conversion of AsciiDoc to HTML that is safe to show."""
 
+import datetime
+import functools
 import logging
 import re
 import secrets
+import threading
+from typing import Any
 
 from vaultnotebook import safeasciidoc
 
@@ -19,11 +23,21 @@ POLICY = (
     "base-uri 'none'; form-action 'none'"
 )
 
+# asciidoc-py keeps its state in global variables
+_lock = threading.Lock()
+
+
+@functools.lru_cache(maxsize=16)
+def _convert(text: str, _today: datetime.date) -> tuple[str, dict[str, Any]]:
+    """Convert a page, or return the last result. Pages can contain the current date."""
+    return safeasciidoc.convert(text)
+
 
 def text_2_html(text_in: str) -> str:
     """Convert AsciiDoc text to HTML.
 
     Nothing in the text is executed, neither while converting nor while showing it.
+    This can take a second for a long page. It can be called from every thread.
 
     Args:
         text_in: AsciiDoc formatted text
@@ -35,7 +49,8 @@ def text_2_html(text_in: str) -> str:
         Exception: If AsciiDoc conversion fails
     """
     try:
-        page, attributes = safeasciidoc.convert(text_in)
+        with _lock:
+            page, attributes = _convert(text_in, datetime.date.today())
     except Exception as e:
         logger.error(f"AsciiDoc conversion error: {e}")
         raise

@@ -1,5 +1,15 @@
 # Changelog - VaultNotebook
 
+## Unreleased
+
+### Changed
+- The windows keep responding while a long page is converted
+- Saving is about twice as fast, and pages shown recently open immediately
+
+### Fixed
+- Errors in a page, for example a block without an end, were only shown as
+  *list index out of range*
+
 ## Version 0.4.1 - 2026-12-28
 
 ### Security

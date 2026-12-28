@@ -12,7 +12,7 @@ from collections.abc import Callable
 
 from PySide6 import QtCore, QtGui, QtWebEngineCore, QtWebEngineWidgets, QtWidgets
 
-from vaultnotebook import converter, graphview, templates, wikipages
+from vaultnotebook import background, converter, graphview, templates, wikipages
 from vaultnotebook.gitcontroller import GitController
 from vaultnotebook.newfiledialog import NewFileDialog
 from vaultnotebook.projects import ProjectManager
@@ -101,6 +101,9 @@ class PageController(QtCore.QObject):
         self.projects = projects
         self.git = git
         self.current_file_name: str | None = None
+        # Page that is being converted, and its URL
+        self._task: background.Task | None = None
+        self._task_url = QtCore.QUrl()
 
         self.breadcrumb = QtWidgets.QLabel()
         self.breadcrumb.linkActivated.connect(self.show_folder)
@@ -119,6 +122,7 @@ class PageController(QtCore.QObject):
 
     def cleanup(self) -> None:
         """Delete the web view before its page, as Qt requires."""
+        self._cancel_conversion()
         self.web_engine_view.setPage(None)  # type: ignore[arg-type]
         self.web_engine_view.deleteLater()
         self.web_page.deleteLater()
@@ -173,6 +177,7 @@ class PageController(QtCore.QObject):
             "bmp",
         ]:
             logger.info(f"Opening file in webview: {full_file_path}")
+            self._cancel_conversion()
             self.web_page.load(base_url)
             return
 
@@ -209,13 +214,46 @@ class PageController(QtCore.QObject):
                 )
                 return
 
-            try:
-                html_text = converter.text_2_html(text_in)
-                self.web_page.setHtml(html_text, base_url)
-            except Exception as e:
-                logger.error(f"Error converting to HTML: {e}")
-                error_html = f"<h1>Conversion Error</h1><pre>{html.escape(str(e))}</pre>"
-                self.web_page.setHtml(error_html, base_url)
+            self._show_converted(text_in, base_url)
+
+    def _show_converted(self, text: str, url: QtCore.QUrl) -> None:
+        """Convert a page in the background and show it. The last call wins.
+
+        Args:
+            text: AsciiDoc
+            url: Links are relative to it
+        """
+        self._cancel_conversion()
+        self._task_url = url
+        self._task = background.Task(lambda: converter.text_2_html(text))
+        self._task.start(self._on_converted)
+
+    def _on_converted(self) -> None:
+        """Show the page if it is still wanted."""
+        task = self._task
+        if task is None or not task.done():
+            return  # From an older page
+        self._task = None
+        try:
+            page = task.result()
+        except Exception as e:
+            page = f"<h1>Conversion Error</h1><pre>{html.escape(str(e))}</pre>"
+        self.web_page.setHtml(page, self._task_url)
+
+    def _cancel_conversion(self) -> None:
+        """Do not show the page that is being converted."""
+        if self._task:
+            self._task.cancel()
+            self._task = None
+
+    def show_asciidoc(self, text: str, folder: str) -> None:
+        """Show a generated page.
+
+        Args:
+            text: AsciiDoc
+            folder: Links are relative to this folder
+        """
+        self._show_converted(text, QtCore.QUrl.fromLocalFile(folder + "/"))
 
     def show_html(self, text: str, folder: str) -> None:
         """Show a generated page.
@@ -224,6 +262,7 @@ class PageController(QtCore.QObject):
             text: HTML
             folder: Links are relative to this folder
         """
+        self._cancel_conversion()
         self.web_page.setHtml(text, QtCore.QUrl.fromLocalFile(folder + "/"))
 
     def show_folder(self, folder: str) -> None:
@@ -243,33 +282,37 @@ class PageController(QtCore.QObject):
                 return
 
         page = wikipages.generate_folder_page(folder, self.git.list_files())
-        self.show_html(converter.text_2_html(page), str(folder_path))
+        self.show_asciidoc(page, str(folder_path))
 
     def show_maintenance_page(self) -> None:
         """Show orphaned and wanted pages."""
-
-        def create(files: list[str], project_path: str) -> str:
-            return converter.text_2_html(wikipages.generate_special_page(files, project_path))
-
-        self._show_generated_page("maintenance page", create)
+        self._show_generated_page(
+            "maintenance page", wikipages.generate_special_page, self.show_asciidoc
+        )
 
     def show_graph(self) -> None:
         """Show interactive graph visualization of wiki structure."""
-        self._show_generated_page("graph view", graphview.generate_graph_html)
+        self._show_generated_page("graph view", graphview.generate_graph_html, self.show_html)
 
-    def _show_generated_page(self, name: str, create: Callable[[list[str], str], str]) -> None:
+    def _show_generated_page(
+        self,
+        name: str,
+        create: Callable[[list[str], str], str],
+        show: Callable[[str, str], None],
+    ) -> None:
         """Create a page from all files of the project and show it.
 
         Args:
             name: Name of the page for messages
-            create: Returns the HTML for a list of files and the project folder
+            create: Returns the page for a list of files and the project folder
+            show: Shows this page, show_html or show_asciidoc
         """
         logger.info(f"Generating {name}")
         if not self.git.repo or not self.projects.path:
             QtWidgets.QMessageBox.warning(self._window, "Error", "No repository loaded")
             return
         try:
-            self.show_html(create(self.git.list_files(), self.projects.path), self.projects.path)
+            show(create(self.git.list_files(), self.projects.path), self.projects.path)
         except Exception as e:
             logger.error(f"Error generating {name}: {e}")
             QtWidgets.QMessageBox.critical(
@@ -279,8 +322,8 @@ class PageController(QtCore.QObject):
     def show_manual(self) -> None:
         """Show the manual that comes with the application."""
         logger.info("Showing the manual")
-        html_text = converter.text_2_html(MANUAL_FILE.read_text(encoding="utf-8"))
-        self.web_page.setHtml(html_text, QtCore.QUrl.fromLocalFile(str(MANUAL_FILE)))
+        text = MANUAL_FILE.read_text(encoding="utf-8")
+        self._show_converted(text, QtCore.QUrl.fromLocalFile(str(MANUAL_FILE)))
 
     def on_external_url(self, url: QtCore.QUrl) -> None:
         """Handle external URL click with user confirmation.
@@ -388,6 +431,7 @@ class PageController(QtCore.QObject):
     def go_back(self) -> None:
         """Navigate back in browser history."""
         logger.info("Back button clicked")
+        self._cancel_conversion()
         self.web_page.triggerAction(QtWebEngineCore.QWebEnginePage.WebAction.Back)
 
     def on_url_changed(self, url: QtCore.QUrl) -> None:

@@ -201,7 +201,16 @@ def convert(
     api.attributes = {**(attributes or {}), "data-uri": None, "conf-files": ""}
     if fragment:
         api.options("--no-header-footer")
-    api.execute(io.StringIO(text), output, backend="html5")
+    # Otherwise it leaves out an error that is the same as the last one
+    _asciidoc.message.prev_msg = ""
+    try:
+        api.execute(io.StringIO(text), output, backend="html5")
+    except IndexError as e:
+        # The API looks for the message of the error in the wrong place
+        messages = _asciidoc.message.messages
+        if not messages:
+            raise
+        raise ValueError(messages[-1].replace("<stdin>: ", "")) from e
     return output.getvalue(), dict(_asciidoc.document.attributes)
 
 

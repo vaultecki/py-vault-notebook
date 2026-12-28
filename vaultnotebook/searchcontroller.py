@@ -7,7 +7,7 @@ import logging
 
 from PySide6 import QtCore, QtWidgets
 
-from vaultnotebook import converter, search
+from vaultnotebook import search
 from vaultnotebook.gitcontroller import GitController
 from vaultnotebook.pagecontroller import PageController
 from vaultnotebook.projects import ProjectManager
@@ -58,7 +58,7 @@ class SearchController(QtCore.QObject):
 
         try:
             result = search.search_files(search_text, self.git.list_files(), project_path)
-            self.pages.show_html(converter.text_2_html(result), project_path)
+            self.pages.show_asciidoc(result, project_path)
         except Exception as e:
             logger.error(f"Search error: {e}")
             QtWidgets.QMessageBox.warning(self._window, "Error", f"Search failed:\n{e}")

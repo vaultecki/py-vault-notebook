@@ -2,12 +2,21 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+import threading
 
 import pytest
 from conftest import make_vault, wait_until, write_config
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from vaultnotebook import converter, gitconfig, historyviewer, main, newfiledialog, notegit
+from vaultnotebook import (
+    converter,
+    gitconfig,
+    historyviewer,
+    main,
+    newfiledialog,
+    notegit,
+    safeasciidoc,
+)
 
 QMessageBox = QtWidgets.QMessageBox
 FILES = {
@@ -79,6 +88,7 @@ def test_back_after_edit_shows_current_text(window, tmp_path):
     window.on_click_edit_page()
     window.edit_page_window.text_field.setPlainText("== Edited\n")
     window.edit_page_window.on_save_changes()
+    window.edit_page_window.finish_saving()
     window.edit_page_window.close()
     assert wait_until(lambda: heading(window) == "Edited")
     window.pages.load_page("sub/a.adoc")
@@ -338,6 +348,7 @@ def test_failed_commit_is_reported_on_save(window, tmp_path, monkeypatch):
     def save(text):
         editor.text_field.setPlainText(text)
         editor.on_save_changes()
+        editor.finish_saving()
 
     window.on_click_edit_page()
     lock.touch()
@@ -431,6 +442,7 @@ def test_editor_asks_before_replacing_a_newer_version(window, tmp_path, monkeypa
     editor.text_field.setPlainText("== Mine\n")
     page.write_text("== Other computer\n")
     editor.on_save_changes()
+    editor.finish_saving()
     assert "-== Other computer" in boxes[0]
     assert "+== Mine" in boxes[0]
     assert page.read_text() == "== Other computer\n"
@@ -439,12 +451,14 @@ def test_editor_asks_before_replacing_a_newer_version(window, tmp_path, monkeypa
 
     answer = "Save my text"
     editor.on_save_changes()
+    editor.finish_saving()
     assert page.read_text() == "== Mine\n"
     assert not editor.changed
 
     # Nobody else changed the page now, so there is no question
     editor.text_field.setPlainText("== Again\n")
     editor.on_save_changes()
+    editor.finish_saving()
     assert page.read_text() == "== Again\n"
     assert len(boxes) == 2
 
@@ -509,3 +523,48 @@ def test_graph_still_works_after_a_click(window, monkeypatch):
     js(window, "openPage('sub/b.adoc')")
     assert wait_until(lambda: clicked)
     assert js(window, circles) == 4
+
+
+def test_windows_respond_while_a_page_is_converted(window, tmp_path, monkeypatch):
+    go = threading.Event()
+    convert = converter.text_2_html
+
+    def slow(text):
+        assert go.wait(10)
+        return convert(text)
+
+    monkeypatch.setattr(converter, "text_2_html", slow)
+    window.pages.load_page("sub/a.adoc")
+    window.pages.load_page("sub/b.adoc")
+    assert heading(window) == "Index"
+
+    window.on_click_edit_page()
+    editor = window.edit_page_window
+    editor.text_field.setPlainText("== New\n")
+    editor.on_save_changes()
+    editor.text_field.appendPlainText("typed while saving")
+    go.set()
+    page = tmp_path / "vault/sub/b.adoc"
+    assert wait_until(lambda: page.read_text() == "== New\n")
+    assert editor.changed  # The rest is not saved yet
+    assert wait_until(lambda: heading(window) == "New")
+
+
+def test_going_back_cancels_the_conversion(window, monkeypatch):
+    window.pages.load_page("sub/a.adoc")
+    assert wait_until(lambda: heading(window) == "PageA")
+    window.pages.load_page("sub/b.adoc")
+    window.pages.go_back()
+    assert wait_until(lambda: heading(window) == "Index")
+    assert not wait_until(lambda: heading(window) == "PageB", 300)
+
+
+def test_saving_converts_a_page_only_once(window, monkeypatch):
+    calls = []
+    convert = safeasciidoc.convert
+    monkeypatch.setattr(safeasciidoc, "convert", lambda t: calls.append(t) or convert(t))
+    window.on_click_edit_page()
+    window.edit_page_window.text_field.setPlainText("== Once\n")
+    window.edit_page_window.on_save_changes()
+    assert wait_until(lambda: heading(window) == "Once")
+    assert calls == ["== Once\n"]

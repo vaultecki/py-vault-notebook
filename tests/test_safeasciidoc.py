@@ -94,3 +94,9 @@ def test_only_simple_expressions_are_evaluated():
     assert safeasciidoc._evaluate("'a' == 'a' and not 1 > 2") is True
     for expression in ("open('/etc/passwd')", "[].__class__", "9**9**9", "(", "x"):
         assert safeasciidoc._evaluate(expression) is False
+
+
+def test_error_is_explained_every_time():
+    for _ in range(2):
+        with pytest.raises(ValueError, match="missing closing delimiter"):
+            safeasciidoc.convert("== Page\n\n----\ncode\n")

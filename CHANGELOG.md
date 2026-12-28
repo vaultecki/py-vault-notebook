@@ -9,11 +9,12 @@
 
 ### Fixed
 - Saving while changes were merged in the background could lose a commit
-- A new page whose commit failed was never committed
 - A crash while saving the settings could destroy the list of projects. A damaged file is
   kept as `config.json.broken`
 - The search could show the old text of a page for up to 5 minutes
 - Links in comments and code blocks no longer count in the graph and on the maintenance page
+- A failed commit was only written to the log. Now a message explains it when saving, and
+  the commit is repeated
 - Notes changed on two computers did not sync if git had no setting for `pull.rebase`
 
 ## Version 0.3.0 - 2026-12-28

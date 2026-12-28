@@ -201,6 +201,28 @@ def test_commits_during_sync_are_never_lost(synced):
     assert not note.repo.is_dirty()
 
 
+def test_saving_waits_for_a_running_merge(synced, tmp_path):
+    note, other, bare = synced
+    # Keeps git busy in the middle of the merge
+    hook = tmp_path / "vault/.git/hooks/post-merge"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(f"#!/bin/sh\ntouch '{tmp_path}/start'\nsleep 0.5\ntouch '{tmp_path}/end'\n")
+    hook.chmod(0o755)
+    commit_on(other, "b.adoc", "other\n")
+    note.sync()
+    deadline = time.monotonic() + 8
+    while not (tmp_path / "start").exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert not (tmp_path / "end").exists()
+
+    (tmp_path / "vault/a.adoc").write_text("mine\n")
+    note.update_file("a.adoc")
+    assert (tmp_path / "end").exists()
+    assert note.repo.head.commit.message == "Update file a.adoc"
+    assert {"a.adoc", "b.adoc"} <= set(note.list_all_files())
+    assert wait_until(lambda: bare.heads[0].commit == note.repo.head.commit)
+
+
 def test_saving_does_not_wait_for_the_server(app, tmp_path, monkeypatch):
     repo = make_vault(tmp_path / "vault", {"a.adoc": "one\n"})
     repo.create_remote("origin", "ssh://git@example.invalid/x.git")
@@ -222,8 +244,9 @@ def test_failed_commit_is_shown_and_repeated(note, tmp_path):
     lock = tmp_path / "vault/.git/index.lock"
     lock.touch()
     (tmp_path / "vault/new.adoc").write_text("x")
-    note.add_file("new.adoc")
+    assert not note.add_file("new.adoc")
     assert note.status.state is SyncState.UNCOMMITTED
+    assert "index.lock" in note.status.detail
     assert "new.adoc" in note.status.detail
     lock.unlink()
     note.sync()
@@ -235,7 +258,7 @@ def test_nothing_is_committed_during_a_foreign_merge(note, tmp_path):
     head = note.repo.head.commit.hexsha
     (tmp_path / "vault/.git/MERGE_HEAD").write_text(head + "\n")
     (tmp_path / "vault/a.adoc").write_text("two\n")
-    note.update_file("a.adoc")
+    assert not note.update_file("a.adoc")
     assert note.status.state is SyncState.CONFLICT
     assert note.repo.head.commit.hexsha == head
 

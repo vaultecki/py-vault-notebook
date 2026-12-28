@@ -102,6 +102,7 @@ class Notebook(QtWidgets.QMainWindow):
         self.config_filename: pathlib.Path | None = None
         self.data: dict[str, Any] = {}
         self._closed = False
+        self._commit_warning_shown = False
         self.current_file_name: str | None = None
         self.commit_browser: commitbrowser.CommitBrowserDialog | None = None
         self.repo: notegit.NoteGit | None = None
@@ -835,7 +836,7 @@ class Notebook(QtWidgets.QMainWindow):
                     full_file_path.parent.mkdir(parents=True, exist_ok=True)
                     full_file_path.write_text(text_in, encoding="utf-8")
                     if self.repo:
-                        self.repo.add_file(file_name)
+                        self._report_commit(self.repo.add_file(file_name))
                 except OSError as e:
                     logger.error(f"Problem writing new file {full_file_path}: {e}")
                     QtWidgets.QMessageBox.critical(
@@ -855,6 +856,22 @@ class Notebook(QtWidgets.QMainWindow):
                 error_html = f"<h1>Conversion Error</h1><pre>{html.escape(str(e))}</pre>"
                 self.web_page.setHtml(error_html, base_url)
 
+    def _report_commit(self, committed: bool) -> None:
+        """Warn when a saved change did not become a version.
+
+        Once is enough: until a commit works again, the status bar shows it.
+        """
+        if not committed and not self._commit_warning_shown and self.repo:
+            self._commit_warning_shown = True
+            QtWidgets.QMessageBox.warning(
+                self._dialog_parent(),
+                "No version saved",
+                "The file is saved, but no version of it could be stored in the history.\n\n"
+                f"{self.repo.status.detail}",
+            )
+        elif committed:
+            self._commit_warning_shown = False
+
     def on_file_edited(self, file_name: str) -> None:
         """Handle file edit event.
 
@@ -863,7 +880,7 @@ class Notebook(QtWidgets.QMainWindow):
         """
         logger.info(f"Git update {file_name}")
         if self.repo:
-            self.repo.update_file(file_name)
+            self._report_commit(self.repo.update_file(file_name))
 
     def on_upload_file(self, file_name: str) -> None:
         """Handle file upload event.
@@ -873,7 +890,7 @@ class Notebook(QtWidgets.QMainWindow):
         """
         logger.info(f"Adding uploaded file {file_name} to git")
         if self.repo:
-            self.repo.add_file(file_name)
+            self._report_commit(self.repo.add_file(file_name))
 
     def on_click_edit_page(self) -> None:
         """Open editor for current page."""
@@ -986,7 +1003,7 @@ class Notebook(QtWidgets.QMainWindow):
 
                         # Add to git
                         if self.repo:
-                            self.repo.add_file(file_name)
+                            self._report_commit(self.repo.add_file(file_name))
 
                         # Load the newly created page
                         self.load_page(file_name)

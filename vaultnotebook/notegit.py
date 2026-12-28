@@ -13,6 +13,7 @@ in a worker thread. Two rules keep them apart:
   remote-tracking branches, so saving never waits for a slow server.
 """
 
+import contextlib
 import dataclasses
 import enum
 import logging
@@ -20,6 +21,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -109,6 +111,53 @@ def _git_environment() -> dict[str, str]:
     return {**os.environ, "LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_MERGE_AUTOEDIT": "no"}
 
 
+def _stop(process: subprocess.Popen[bytes], force: bool) -> None:
+    """Stop git and the programs it started, for example ssh.
+
+    Args:
+        process: Process that was started with start_new_session
+        force: Kill the processes instead of asking them to stop
+    """
+    if os.name == "nt":
+        process.terminate()
+        return
+    # They may be gone already
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
+
+
+def _commit_environment(repo: git.Repo) -> dict[str, str]:
+    """Environment for commits.
+
+    Without a configured name git refuses to commit. GitPython uses the name of the
+    computer account then.
+    """
+    with repo.config_reader() as config:
+        author = git.Actor.author(config)
+        committer = git.Actor.committer(config)
+    return {
+        **_git_environment(),
+        "GIT_AUTHOR_NAME": author.name or "",
+        "GIT_AUTHOR_EMAIL": author.email or "",
+        "GIT_COMMITTER_NAME": committer.name or "",
+        "GIT_COMMITTER_EMAIL": committer.email or "",
+        # File names are no patterns
+        "GIT_LITERAL_PATHSPECS": "1",
+    }
+
+
+def _staged_files(repo: git.Repo) -> list[str]:
+    """List the files with staged changes. The app itself never leaves any."""
+    names = repo.git.diff("--cached", "--name-only", "--no-renames", "-z").split("\0")
+    return [name for name in names if name]
+
+
+def _changed_files(repo: git.Repo) -> list[str]:
+    """List the tracked files with changes that are not staged."""
+    names = repo.git.diff("--name-only", "--no-renames", "--ignore-submodules=dirty", "-z")
+    return [name for name in names.split("\0") if name]
+
+
 def _clean_output(output: bytes) -> str:
     """Decode the output of git and remove passwords from URLs."""
     return re.sub(r"://[^/@\s]+@", "://", output.decode("utf-8", "replace")).strip()
@@ -156,18 +205,26 @@ class LocalChanges:
         self._last_error = ""
 
     def commit(self, repo: git.Repo, file_name: str, message: str) -> bool:
-        """Commit one file. Returns False if that is not possible right now."""
+        """Commit one file, and nothing else that is staged.
+
+        Returns:
+            False if that is not possible right now
+        """
         with self.lock:
             self._failed[file_name] = message
             if _merge_in_progress(repo):
                 logger.warning(f"Unfinished merge, {file_name} is not committed")
                 return False
             try:
-                if (pathlib.Path(repo.working_dir) / file_name).exists():
-                    repo.index.add([file_name])
-                else:
-                    repo.index.remove([file_name])
-                repo.index.commit(message)
+                env = _commit_environment(repo)
+                exists = (pathlib.Path(repo.working_dir) / file_name).exists()
+                if exists and not repo.git.ls_files("--", file_name, env=env):
+                    # Only announces the file. If the commit fails, it counts as a normal
+                    # change and not as a staged one, so the next sync tries it again
+                    repo.git.add("--intent-to-add", "--force", "--", file_name, env=env)
+                if repo.git.status("--porcelain", "--", file_name, env=env):
+                    options = ("--only", "--no-gpg-sign", "--quiet", "-m", message)
+                    repo.git.commit(*options, "--", file_name, env=env)
             except Exception as e:
                 logger.error(f"Error committing {file_name}: {e}")
                 self._last_error = str(e)
@@ -176,7 +233,11 @@ class LocalChanges:
             return True
 
     def commit_all(self, repo: git.Repo) -> None:
-        """Commit files that failed before and changes made outside of the app."""
+        """Commit files that failed before and changes made outside of the app.
+
+        Files with staged changes are left alone: somebody prepares a commit with git.
+        Untracked files are left alone as well, they may not be meant for the server.
+        """
         with self.lock:
             if _merge_in_progress(repo):
                 return
@@ -185,9 +246,10 @@ class LocalChanges:
                     self.commit(repo, file_name, message)
                 else:
                     del self._failed[file_name]
-            for diff in repo.index.diff(None):
-                if diff.a_path:
-                    self.commit(repo, diff.a_path, f"Update file {diff.a_path}")
+            staged = _staged_files(repo)
+            for file_name in _changed_files(repo):
+                if file_name not in staged:
+                    self.commit(repo, file_name, f"Update file {file_name}")
 
     def problem(self, repo: git.Repo) -> SyncStatus | None:
         """Return why changes are not committed, None if everything is."""
@@ -198,13 +260,21 @@ class LocalChanges:
                     "A merge or rebase in this project is not finished. New changes are "
                     "saved, but not committed. Please finish it with git.",
                 )
-            if self._failed or repo.is_dirty(submodules=False):
+            staged = _staged_files(repo)
+            if self._failed or set(_changed_files(repo)) - set(staged):
                 names = ", ".join(sorted(self._failed))
                 reason = f"\n{names}\n{self._last_error}" if self._failed else ""
                 return SyncStatus(
                     SyncState.UNCOMMITTED,
                     "Some changes are saved, but could not be committed. This is tried "
                     f"again with the next sync.{reason}",
+                )
+            if staged:
+                names = "\n".join(staged)
+                return SyncStatus(
+                    SyncState.UNCOMMITTED,
+                    "These files were staged with git outside of the app. They are left "
+                    f"as they are, please commit them with git:\n{names}",
                 )
         return None
 
@@ -254,10 +324,15 @@ class GitWorker(QtCore.QObject):
                     stdout=output,
                     stderr=subprocess.STDOUT,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    # A group of its own, so that abort() can stop ssh as well. It also
+                    # keeps ssh from asking questions in the terminal of the app
+                    start_new_session=True,
                 )
             returncode = self._process.wait()
             if returncode != 0:
                 if self._aborted:
+                    # Git is gone, what it started may not be
+                    _stop(self._process, force=True)
                     raise SyncAborted()
                 output.seek(0)
                 raise SyncError(_clean_output(output.read()))
@@ -271,10 +346,7 @@ class GitWorker(QtCore.QObject):
         with self._lock:
             self._aborted = True
             if self._process and self._process.poll() is None:
-                if force:
-                    self._process.kill()
-                else:
-                    self._process.terminate()
+                _stop(self._process, force)
 
     @QtCore.Slot(str)
     def do_sync(self, project_path: str) -> None:

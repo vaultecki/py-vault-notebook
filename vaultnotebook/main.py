@@ -11,7 +11,7 @@ from typing import Any
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from vaultnotebook import editpage
+from vaultnotebook import editpage, safewrite
 from vaultnotebook.gitcontroller import GitController
 from vaultnotebook.pagecontroller import PageController
 from vaultnotebook.projects import ProjectManager
@@ -41,6 +41,7 @@ class Notebook(QtWidgets.QMainWindow):
         self.project_drop_down = QtWidgets.QComboBox()
         self.statusBar().addPermanentWidget(self.git.sync_button)
         self.git.message.connect(lambda text: self.statusBar().showMessage(text, 15000))
+        self.pages.message.connect(lambda text: self.statusBar().showMessage(text, 15000))
         self.init_ui()
 
         self._initialize_repository()
@@ -248,7 +249,7 @@ class Notebook(QtWidgets.QMainWindow):
             )
 
             try:
-                filepath.write_text(text_str, encoding="utf-8")
+                safewrite.write_text(filepath, text_str)
                 logger.info(f"New index file created: {filepath}")
             except OSError as e:
                 logger.error(f"Could not write index file {filepath}: {e}")

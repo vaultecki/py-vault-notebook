@@ -41,6 +41,12 @@
   <url type="bugtracker">https://github.com/vaultecki/py-vault-notebook/issues</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.2" date="2026-12-29" urgency="high">
+      <url>https://github.com/vaultecki/py-vault-notebook/releases/tag/v0.4.2</url>
+      <description>
+        <p>Safer SVG and HTML files, faster saving, and changes staged with git are left alone.</p>
+      </description>
+    </release>
     <release version="0.4.1" date="2026-12-28" urgency="critical">
       <url>https://github.com/vaultecki/py-vault-notebook/releases/tag/v0.4.1</url>
       <description>

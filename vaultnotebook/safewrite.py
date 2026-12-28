@@ -3,6 +3,7 @@
 
 """Saving files without the risk of a half-written file."""
 
+import contextlib
 import os
 import pathlib
 import shutil
@@ -12,7 +13,9 @@ import uuid
 def write_text(path: pathlib.Path, text: str) -> None:
     """Replace the content of a text file in one step.
 
-    After a crash or power failure there is either the old or the new file.
+    After a crash or power failure there is either the old or the new file. Lines end the
+    same way on all systems. Otherwise a page edited on Windows and Linux would change
+    completely every time.
 
     Raises:
         OSError: If writing fails. The old file is unchanged then
@@ -26,7 +29,7 @@ def write_text(path: pathlib.Path, text: str) -> None:
 
     temporary = path.with_name(f".{uuid.uuid4().hex}.tmp")
     try:
-        with temporary.open("x", encoding="utf-8") as file:
+        with temporary.open("x", encoding="utf-8", newline="\n") as file:
             file.write(text)
             file.flush()
             os.fsync(file.fileno())
@@ -36,3 +39,19 @@ def write_text(path: pathlib.Path, text: str) -> None:
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
+    _sync_folder(path.parent)
+
+
+def _sync_folder(folder: pathlib.Path) -> None:
+    """Write the new name of a file to the disk. Otherwise a power failure may undo it.
+
+    Not every system supports this. The file is saved anyway, so errors do not count.
+    """
+    if os.name == "nt":
+        return
+    with contextlib.suppress(OSError):
+        descriptor = os.open(folder, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)

@@ -1,6 +1,6 @@
 # Changelog - VaultNotebook
 
-## Unreleased
+## Version 0.4.2 - 2026-12-29
 
 ### Security
 - Scripts in SVG and HTML files of a project could still run, depending on the timing, and read
@@ -12,6 +12,17 @@
 - HTML files that are longer than about 2 MB open in the browser, after a question
 
 ### Fixed
+- A page that was deleted on another computer could be created again as *Empty page* on the next
+  start. Now the start page is shown
+- Links to many kinds of files, for example `.xlsx`, `.odt` or `.zip`, did nothing. They open in
+  their own program now, after a question. Programs and scripts are not opened
+- Files are written with the same line endings on Windows as on Linux
+- Changes that were staged with git outside of the app were included in the commits of the app.
+  They are left as they are now, and the status bar mentions them
+- Saving a page without changes no longer creates an empty commit
+- Closing a project during a sync could leave an `ssh` process behind
+- A late message of the previous project could appear after changing the project
+- After a power failure right after saving, the old version of a page could be back
 - Errors in a page, for example a block without an end, were only shown as
   *list index out of range*
 

@@ -1,6 +1,7 @@
 # Copyright 2025-2026 ecki
 # SPDX-License-Identifier: Apache-2.0
 
+import os
 import pathlib
 import time
 
@@ -218,7 +219,7 @@ def test_saving_waits_for_a_running_merge(synced, tmp_path):
     (tmp_path / "vault/a.adoc").write_text("mine\n")
     note.update_file("a.adoc")
     assert (tmp_path / "end").exists()
-    assert note.repo.head.commit.message == "Update file a.adoc"
+    assert note.repo.head.commit.summary == "Update file a.adoc"
     assert {"a.adoc", "b.adoc"} <= set(note.list_all_files())
     assert wait_until(lambda: bare.heads[0].commit == note.repo.head.commit)
 
@@ -235,7 +236,7 @@ def test_saving_does_not_wait_for_the_server(app, tmp_path, monkeypatch):
         (tmp_path / "vault/a.adoc").write_text("two\n")
         note.update_file("a.adoc")
         assert time.monotonic() - start < 2
-        assert repo.head.commit.message == "Update file a.adoc"
+        assert repo.head.commit.summary == "Update file a.adoc"
     finally:
         note.cleanup()
 
@@ -314,3 +315,129 @@ def test_classify_error(output, state):
 
 def test_passwords_are_removed_from_output():
     assert notegit._clean_output(b"access 'https://me:secret@x/y'\n") == "access 'https://x/y'"
+
+
+def files_in(commit):
+    names = commit.repo.git.show("--pretty=", "--name-only", "-z", commit.hexsha)
+    return sorted(name for name in names.split("\0") if name)
+
+
+def test_foreign_staged_changes_are_not_committed(note, tmp_path):
+    vault = tmp_path / "vault"
+    (vault / "foreign.txt").write_text("not ready\n")
+    note.repo.git.add("foreign.txt")
+    (vault / "a.adoc").write_text("two\n")
+    assert note.update_file("a.adoc")
+    assert files_in(note.repo.head.commit) == ["a.adoc"]
+    (vault / "b.adoc").write_text("new\n")
+    assert note.add_file("b.adoc")
+    assert files_in(note.repo.head.commit) == ["b.adoc"]
+    (vault / "a.adoc").unlink()
+    assert note.update_file("a.adoc")
+    assert files_in(note.repo.head.commit) == ["a.adoc"]
+    assert note.repo.git.status("--porcelain") == "A  foreign.txt"
+
+
+def test_untracked_external_file_is_handled(note, tmp_path):
+    """The app does not publish files it does not know, until they are edited in it."""
+    page = tmp_path / "vault/external.adoc"
+    page.write_text("== External\n")
+    head = note.repo.head.commit
+    note.sync()
+    assert not wait_until(lambda: note.repo.head.commit != head, 500)
+    assert note.repo.git.status("--porcelain") == "?? external.adoc"
+    assert note.status.state is SyncState.NO_REMOTE
+    page.write_text("== Edited\n")
+    assert note.update_file("external.adoc")
+    assert files_in(note.repo.head.commit) == ["external.adoc"]
+
+
+def test_untracked_file_is_not_overwritten_by_a_sync(synced, tmp_path):
+    note, origin, _ = synced
+    (tmp_path / "vault/new.adoc").write_text("mine\n")
+    commit_on(origin, "new.adoc", "theirs\n")
+    note.sync()
+    assert wait_until(lambda: note.status.state is SyncState.FAILED)
+    assert "new.adoc" in note.status.detail
+    assert (tmp_path / "vault/new.adoc").read_text() == "mine\n"
+
+
+def test_staged_only_changes_are_preserved(app, tmp_path):
+    vault = tmp_path / "vault"
+    repo = make_vault(vault, {"a.adoc": "one\n", "b.adoc": "one\n"})
+    # Completely staged, and staged with further changes
+    (vault / "a.adoc").write_text("staged\n")
+    (vault / "b.adoc").write_text("staged\n")
+    repo.git.add("a.adoc", "b.adoc")
+    (vault / "b.adoc").write_text("staged\nnot staged\n")
+    head = repo.head.commit
+    note = notegit.NoteGit(str(vault))
+    try:
+        assert wait_until(lambda: note.status.state is SyncState.UNCOMMITTED)
+        assert repo.head.commit == head
+        assert repo.git.status("--porcelain") == "M  a.adoc\nMM b.adoc"
+        assert repo.git.show(":b.adoc") == "staged"
+        assert "a.adoc\nb.adoc" in note.status.detail
+    finally:
+        note.cleanup()
+
+
+def test_saving_an_unchanged_file_creates_no_commit(note):
+    head = note.repo.head.commit
+    assert note.add_file("a.adoc")
+    assert note.repo.head.commit == head
+
+
+def test_failed_commit_of_a_new_file_is_repeated_after_a_restart(note, tmp_path):
+    vault = tmp_path / "vault"
+    hook = vault / ".git/hooks/pre-commit"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    (vault / "new.adoc").write_text("new\n")
+    assert not note.add_file("new.adoc")
+    hook.unlink()
+    again = notegit.NoteGit(str(vault))
+    try:
+        assert wait_until(lambda: files_in(again.repo.head.commit) == ["new.adoc"])
+        assert not again.repo.is_dirty()
+    finally:
+        again.cleanup()
+
+
+def test_commit_without_a_configured_name(note, tmp_path, isolated_home):
+    (isolated_home / ".gitconfig").write_text("[user]\n\tuseConfigOnly = true\n")
+    (tmp_path / "vault/ä [1]*.adoc").write_text("new\n")
+    assert note.add_file("ä [1]*.adoc")
+    assert files_in(note.repo.head.commit) == ["ä [1]*.adoc"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs process groups")
+def test_child_process_is_stopped_on_cleanup(app, tmp_path, monkeypatch):
+    """ssh is started by git and must not stay when git is stopped."""
+    pid_file = tmp_path / "pid"
+    ssh = tmp_path / "ssh"
+    ssh.write_text(f'#!/bin/sh\necho $$ > "{pid_file}"\nexec sleep 30\n')
+    ssh.chmod(0o755)
+    monkeypatch.setenv("GIT_SSH_COMMAND", str(ssh))
+    monkeypatch.setattr(notegit, "SHUTDOWN_GRACE_MS", 100)
+    repo = make_vault(tmp_path / "vault", {"a.adoc": "one\n"})
+    repo.create_remote("origin", "ssh://example.invalid/x.git")
+    note = notegit.NoteGit(str(tmp_path / "vault"))
+    assert wait_until(lambda: pid_file.exists() and pid_file.read_text().strip())
+    pid = int(pid_file.read_text())
+    note.cleanup()
+
+    def is_running():
+        try:
+            os.kill(pid, 0)
+            stat = pathlib.Path(f"/proc/{pid}/stat")
+            # Without a parent that collects it, a finished process stays as a zombie
+            return not (stat.exists() and ") Z " in stat.read_text())
+        except (ProcessLookupError, FileNotFoundError):
+            return False
+
+    stopped = wait_until(lambda: not is_running(), 2000)
+    if not stopped:
+        os.kill(pid, 9)
+    assert stopped

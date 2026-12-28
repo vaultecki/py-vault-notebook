@@ -109,8 +109,8 @@ Drag an image from your file manager into the editor. VaultNotebook asks where t
 save it in the project, copies it there and inserts it at the cursor.
 
 For all other files use *Upload File*, then insert a link with *Show Docs* after
-opening the editor again. PDF and Word files open in their own program when you
-click the link.
+opening the editor again. PDF, office and other files open in their own program
+when you click the link. Programs and scripts are not opened.
 
 [[reading]]
 == Finding your way
@@ -242,6 +242,9 @@ be added once in a terminal in the project folder:
 git add .
 git commit -m "Add files"
 ----
+
+Files that you staged with `git add` but did not commit are left alone. The status bar
+shows _Changes not committed_ until you commit them with git.
 
 [[data]]
 == Settings and backup

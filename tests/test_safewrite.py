@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import os
+import pathlib
+import stat
 
 import pytest
 
@@ -54,3 +56,42 @@ def test_write_protected_file_is_not_replaced(tmp_path):
     with pytest.raises(PermissionError):
         safewrite.write_text(path, "new")
     assert path.read_text() == "old"
+
+
+def test_failed_replace_keeps_original_file(tmp_path, monkeypatch):
+    path = tmp_path / "vault/a.adoc"
+    path.parent.mkdir()
+    path.write_text("old")
+
+    def locked(_self, _target):
+        raise PermissionError("used by another program")
+
+    monkeypatch.setattr(pathlib.Path, "replace", locked)
+    with pytest.raises(PermissionError, match="another program"):
+        safewrite.write_text(path, "new")
+    assert path.read_text() == "old"
+    assert list(path.parent.iterdir()) == [path]
+
+
+@posix_only
+def test_atomic_write_syncs_parent_directory(tmp_path, monkeypatch):
+    path = tmp_path / "a.adoc"
+    synced = []
+
+    def fsync(descriptor):
+        is_folder = stat.S_ISDIR(os.fstat(descriptor).st_mode)
+        synced.append((is_folder, path.exists()))
+        if is_folder:
+            raise OSError("not supported by this file system")
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    safewrite.write_text(path, "new")
+    # First the content, then the folder with the new name. The file is saved by then,
+    # so an error with the folder is no failure
+    assert synced == [(False, False), (True, True)]
+    assert path.read_text() == "new"
+
+
+def test_line_endings_are_the_same_on_all_systems(tmp_path):
+    safewrite.write_text(tmp_path / "a.adoc", "one\ntwo\n")
+    assert (tmp_path / "a.adoc").read_bytes() == b"one\ntwo\n"

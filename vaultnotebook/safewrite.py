@@ -3,6 +3,7 @@
 
 """Saving files without the risk of a half-written file."""
 
+import contextlib
 import os
 import pathlib
 import shutil
@@ -36,3 +37,19 @@ def write_text(path: pathlib.Path, text: str) -> None:
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
+    _sync_folder(path.parent)
+
+
+def _sync_folder(folder: pathlib.Path) -> None:
+    """Write the new name of a file to the disk. Otherwise a power failure may undo it.
+
+    Not every system supports this. The file is saved anyway, so errors do not count.
+    """
+    if os.name == "nt":
+        return
+    with contextlib.suppress(OSError):
+        descriptor = os.open(folder, os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)

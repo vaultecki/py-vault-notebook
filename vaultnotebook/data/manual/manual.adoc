@@ -243,6 +243,9 @@ git add .
 git commit -m "Add files"
 ----
 
+Files that you staged with `git add` but did not commit are left alone. The status bar
+shows _Changes not committed_ until you commit them with git.
+
 [[data]]
 == Settings and backup
 

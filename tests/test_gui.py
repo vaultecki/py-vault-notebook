@@ -95,7 +95,7 @@ def test_back_after_edit_shows_current_text(window, tmp_path):
     assert wait_until(lambda: heading(window) == "PageA")
     window.pages.go_back()
     assert wait_until(lambda: heading(window) == "Edited")
-    assert window.git.repo.repo.head.commit.message == "Update file index.asciidoc"
+    assert window.git.repo.repo.head.commit.summary == "Update file index.asciidoc"
 
 
 def test_graph_renders_and_navigates(window):
@@ -605,3 +605,34 @@ def test_saving_converts_a_page_only_once(window, monkeypatch):
     window.edit_page_window.on_save_changes()
     assert wait_until(lambda: heading(window) == "Once")
     assert calls == ["== Once\n"]
+
+
+def test_switch_project_during_sync(window, tmp_path, monkeypatch):
+    monkeypatch.setattr(notegit, "SHUTDOWN_GRACE_MS", 100)
+    script = tmp_path / "ssh"
+    started = tmp_path / "started"
+    script.write_text(f'#!/bin/sh\ntouch "{started}"\nexec sleep 30\n')
+    script.chmod(0o755)
+    monkeypatch.setenv("GIT_SSH_COMMAND", str(script))
+    old = window.git.repo
+    old.add_remote("origin", "ssh://example.invalid/x.git")
+    head = old.repo.head.commit
+    old.sync()
+    assert wait_until(started.exists)
+
+    window.project_drop_down.setCurrentText("other")
+    assert wait_until(lambda: heading(window) == "Other")
+    new = window.git.repo
+    assert new.project_path == str(tmp_path / "other")
+    assert old.git_thread.isFinished()
+    # A late message of the old project
+    old._set_status(notegit.SyncStatus(notegit.SyncState.CONFLICT))
+    old.notes_updated.emit()
+    assert window.git.sync_button.text() == "Not synced"
+    assert "New changes" not in window.statusBar().currentMessage()
+
+    (tmp_path / "other/index.asciidoc").write_text("== Changed\n")
+    window.git.update_file("index.asciidoc")
+    assert new.repo.head.commit.summary == "Update file index.asciidoc"
+    assert old.repo.head.commit == head
+    assert not new.repo.remotes

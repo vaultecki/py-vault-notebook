@@ -58,6 +58,9 @@ class GitController(QtCore.QObject):
     def close(self) -> None:
         """Stop the git thread of the current repository."""
         if self.repo:
+            # Late messages must not appear in the next project
+            self.repo.status_changed.disconnect(self.on_sync_status)
+            self.repo.notes_updated.disconnect(self.on_notes_updated)
             self.repo.cleanup()
             self.repo = None
 

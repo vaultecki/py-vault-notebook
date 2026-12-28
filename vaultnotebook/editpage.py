@@ -3,6 +3,7 @@
 
 """Edit page for AsciiDoc documents with syntax checking and file management."""
 
+import difflib
 import logging
 import os
 import pathlib
@@ -11,7 +12,7 @@ from typing import Any
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from vaultnotebook import converter, docbrowser
+from vaultnotebook import converter, docbrowser, safewrite
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +74,8 @@ class EditPage(QtWidgets.QWidget):
         self.file_name = ""
         self.file_list: list[str] = []
         self.changed = False
+        # Text of the file when it was loaded or saved, None if it could not be read
+        self._text_on_disk: str | None = None
 
         # UI
         main_layout = QtWidgets.QVBoxLayout()
@@ -324,9 +327,13 @@ class EditPage(QtWidgets.QWidget):
             QtWidgets.QMessageBox.warning(self, "AsciiDoc error", f"AsciiDoc syntax error:\n\n{e}")
             return
 
+        if not self._confirm_overwrite(text_file_path, text):
+            return
+
         # Write file
         try:
-            text_file_path.write_text(text, encoding="utf-8")
+            safewrite.write_text(text_file_path, text)
+            self._text_on_disk = self._read_file_safely(text_file_path)
             logger.info(f"File saved: {text_file_path}")
         except Exception as e:
             logger.error(f"Error writing file: {e}")
@@ -335,6 +342,45 @@ class EditPage(QtWidgets.QWidget):
 
         self.changed = False
         self.ascii_file_changed.emit(self.file_name)
+
+    def _confirm_overwrite(self, path: pathlib.Path, text: str) -> bool:
+        """Ask before replacing a version of the file that the user has not seen.
+
+        A sync or another program may have changed the file since it was loaded.
+
+        Args:
+            path: File to save
+            text: Text in the editor
+
+        Returns:
+            True if the file can be written
+        """
+        try:
+            current = self._read_file_safely(path)
+        except OSError:
+            current = None
+        if current is None or current in (self._text_on_disk, text):
+            return True
+
+        logger.warning(f"{path} was changed since it was loaded")
+        box = QtWidgets.QMessageBox(self)
+        box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
+        box.setWindowTitle("Page was changed")
+        box.setText("This page was changed since you opened it, for example on another computer.")
+        box.setInformativeText(
+            "If you save, your text replaces the other version. It stays in the history.\n\n"
+            "If you cancel, your text stays in the editor. The details show the differences: "
+            "lines with - are in the other version, lines with + in yours."
+        )
+        diff = difflib.unified_diff(
+            current.splitlines(), text.splitlines(), "other version", "your text", lineterm=""
+        )
+        box.setDetailedText("\n".join(diff))
+        save_button = box.addButton("Save my text", QtWidgets.QMessageBox.ButtonRole.AcceptRole)
+        cancel_button = box.addButton(QtWidgets.QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel_button)
+        box.exec()
+        return box.clickedButton() is save_button
 
     def load_document(
         self,
@@ -509,7 +555,9 @@ class EditPage(QtWidgets.QWidget):
         logger.info(f"Loading file content from {file_path}")
 
         try:
+            self._text_on_disk = None
             text = self._read_file_safely(file_path)
+            self._text_on_disk = text
             self.text_field.setPlainText(text)
 
         except Exception as e:

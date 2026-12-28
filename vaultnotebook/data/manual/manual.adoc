@@ -208,6 +208,10 @@ Click the state and then *Sync now*.
 |Not synced |No server is set up.
 |===
 
+If a newer version of a page arrives while you are editing it, VaultNotebook asks
+before saving. *Show Details* lists the differences. *Cancel* keeps your text in the
+editor, so you can add what is missing.
+
 [[conflicts]]
 === Resolving conflicts
 

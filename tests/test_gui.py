@@ -414,3 +414,36 @@ def test_search_result_opens_the_page(window):
     assert wait_until(lambda: heading(window).startswith("Results"))
     click(window, "sub/c.adoc")
     assert wait_until(lambda: heading(window) == "PageC")
+
+
+def test_editor_asks_before_replacing_a_newer_version(window, tmp_path, monkeypatch):
+    page = tmp_path / "vault/index.asciidoc"
+    boxes = []
+    answer = "Cancel"
+
+    def click_button(box):
+        boxes.append(box.detailedText())
+        next(b for b in box.buttons() if b.text().replace("&", "") == answer).click()
+
+    monkeypatch.setattr(QMessageBox, "exec", click_button)
+    window.on_click_edit_page()
+    editor = window.edit_page_window
+    editor.text_field.setPlainText("== Mine\n")
+    page.write_text("== Other computer\n")
+    editor.on_save_changes()
+    assert "-== Other computer" in boxes[0]
+    assert "+== Mine" in boxes[0]
+    assert page.read_text() == "== Other computer\n"
+    assert editor.changed
+    assert editor.text_field.toPlainText() == "== Mine\n"
+
+    answer = "Save my text"
+    editor.on_save_changes()
+    assert page.read_text() == "== Mine\n"
+    assert not editor.changed
+
+    # Nobody else changed the page now, so there is no question
+    editor.text_field.setPlainText("== Again\n")
+    editor.on_save_changes()
+    assert page.read_text() == "== Again\n"
+    assert len(boxes) == 2

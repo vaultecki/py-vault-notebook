@@ -11,7 +11,7 @@ import shutil
 import time
 from typing import Any
 
-from vaultnotebook import configfile
+from vaultnotebook import safewrite
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ class ProjectManager:
             return
 
         try:
-            configfile.write_json(self.config_filename, self.data)
+            safewrite.write_text(self.config_filename, json.dumps(self.data, indent=4))
             logger.debug("Config written successfully")
         except Exception as e:
             logger.error(f"Error writing config: {e}")

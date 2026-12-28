@@ -174,7 +174,7 @@ The tests need no display and use neither your settings nor your notes.
 | `wikipages.py` | Maintenance page, folder overview |
 | `templates.py` | Content of new pages |
 | `graphview.py` | Graph |
-| `configfile.py` | Saving the settings safely |
+| `safewrite.py` | Saving notes and settings safely |
 | `historyviewer.py`, `commitbrowser.py` | Version history and commit list |
 | `gitconfig.py`, `docbrowser.py` | Dialogs for git settings and file selection |
 

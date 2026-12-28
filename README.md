@@ -30,7 +30,7 @@ git remote.
 ### Flatpak (Linux)
 
 Download `VaultNotebook-<version>-x86_64.flatpak` from the
-[releases](https://github.com/vaultecki/py-vault-notebook/releases) (from 0.3.0)
+[releases](https://github.com/vaultecki/py-vault-notebook/releases)
 and install it:
 
 ```bash

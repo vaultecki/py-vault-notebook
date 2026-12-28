@@ -7,7 +7,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vaultnotebook"
-version = "0.3.0.dev0"
+version = "0.3.0"
 description = "Desktop wiki for your own notes, based on AsciiDoc and git"
 readme = "README.md"
 requires-python = ">=3.12"

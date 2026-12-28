@@ -6,7 +6,7 @@ import json
 import pytest
 from PySide6 import QtCore, QtGui, QtWidgets
 
-import main
+from vaultnotebook import main
 from conftest import make_vault, wait_until, write_config
 
 QMessageBox = QtWidgets.QMessageBox

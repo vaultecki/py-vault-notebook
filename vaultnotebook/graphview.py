@@ -11,7 +11,7 @@ import pathlib
 import re
 from typing import List, Dict, Set, Tuple
 
-import notehelper
+from vaultnotebook import notehelper
 
 logger = logging.getLogger(__name__)
 

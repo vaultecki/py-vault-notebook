@@ -6,9 +6,9 @@ import re
 
 import pytest
 
-import graphview
-import main
-import notehelper
+from vaultnotebook import graphview
+from vaultnotebook import main
+from vaultnotebook import notehelper
 from conftest import make_vault
 
 

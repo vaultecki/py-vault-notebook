@@ -6,7 +6,7 @@ import time
 import git
 import pytest
 
-import notegit
+from vaultnotebook import notegit
 from conftest import make_vault, wait_until
 
 

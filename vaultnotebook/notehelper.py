@@ -590,23 +590,3 @@ def generate_special_page(files: List[str], project_path: str) -> str:
     result += f"* Files with incoming links: *{all_file_count - len(analysis['orphaned'])}*\n"
     
     return result
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
-    logger.info("Testing notehelper...")
-    
-    # Test text conversion
-    test_text = "== Test Heading\n\nSome *bold* text."
-    try:
-        html = text_2_html(test_text)
-        print("HTML conversion successful")
-        print(html[:100])
-    except Exception as e:
-        print(f"Error: {e}")
-    
-    # Test search
-    test_files = ["test.adoc", "readme.md", "notes.txt"]
-    results = search_files("test", test_files, ".", cut_off=0.5)
-    print("\nSearch results:")
-    print(results)

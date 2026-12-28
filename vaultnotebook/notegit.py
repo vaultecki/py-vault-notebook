@@ -549,18 +549,3 @@ class NoteGit(QtCore.QObject):
                 self.git_thread.wait()
 
         logger.info("Git thread shut down successfully")
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
-    logger.info("Testing NoteGit...")
-    
-    # Example usage
-    test_path = "/tmp/test_notebook"
-    pathlib.Path(test_path).mkdir(exist_ok=True)
-    
-    git_wrapper = NoteGit(test_path)
-    print(f"Files: {git_wrapper.list_all_files()}")
-    
-    # Cleanup
-    git_wrapper.cleanup()

@@ -17,13 +17,13 @@ from typing import Optional, Dict
 
 from PySide6 import QtCore, QtGui, QtWebEngineCore, QtWebEngineWidgets, QtWidgets
 
-import editpage
-import notegit
-import notehelper
-import commitbrowser
-import gitconfig
-import historyviewer
-import graphview
+from vaultnotebook import editpage
+from vaultnotebook import notegit
+from vaultnotebook import notehelper
+from vaultnotebook import commitbrowser
+from vaultnotebook import gitconfig
+from vaultnotebook import historyviewer
+from vaultnotebook import graphview
 
 logger = logging.getLogger(__name__)
 
@@ -1443,12 +1443,11 @@ class NotebookApp:
         self.app.exec()
 
 
-if __name__ == "__main__":
+def run() -> None:
+    """Start the application."""
     logging.basicConfig(
         level=logging.DEBUG,
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
     )
     logger.info("Starting Notebook application")
-
-    app = NotebookApp()
-    app.run()
+    NotebookApp().run()

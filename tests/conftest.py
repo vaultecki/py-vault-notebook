@@ -4,12 +4,9 @@
 """Shared fixtures: every test runs offscreen with its own HOME and vault."""
 import json
 import os
-import pathlib
-import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import git
 import pytest

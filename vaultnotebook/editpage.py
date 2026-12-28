@@ -5,12 +5,12 @@
 Edit page for AsciiDoc documents with syntax checking and file management.
 """
 import logging
-import notehelper
-import docbrowser
+from vaultnotebook import notehelper
+from vaultnotebook import docbrowser
 import os
 import pathlib
 import shutil
-import sys
+
 from typing import Optional, Dict, List
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -630,22 +630,3 @@ class EditPage(QtWidgets.QWidget):
                 event.ignore()
                 return
         event.accept()
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
-    logger.info("Testing EditPage...")
-
-    app = QtWidgets.QApplication(sys.argv)
-    
-    test_project_data = {
-        "path": "/tmp/test_notebook",
-        "create_date": 1734897219.1147738,
-        "last_ascii_file": "index.asciidoc"
-    }
-    
-    ex = EditPage()
-    ex.load_document(test_project_data, "test1", "index.asciidoc")
-    ex.show()
-    
-    sys.exit(app.exec())

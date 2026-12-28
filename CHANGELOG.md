@@ -1,6 +1,6 @@
 # Changelog - VaultNotebook
 
-## Unreleased
+## Version 0.2.0 - 2026-12-28
 
 ### Changed
 - PySide6 (LGPL) replaces PyQt6. Run `pip install -r requirements.txt` after updating
@@ -32,7 +32,7 @@
 - Crash message when closing while the git server is not reachable
 - Unreadable colors in dark themes
 
-## Version 2.0.0 - 2025-01-18
+## Version 0.1.0 (previously listed as 2.0.0) - 2025-11-18
 
 ### 🔒 Security Enhancements
 

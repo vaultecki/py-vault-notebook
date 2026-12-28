@@ -224,5 +224,5 @@ For issues or questions:
 
 ---
 
-**Version**: 2.0  
-**Last Updated**: 2025-01-18
+**Version**: 0.2.0  
+**Last Updated**: 2026-12-28

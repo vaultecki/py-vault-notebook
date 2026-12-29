@@ -28,6 +28,7 @@ def isolated_home(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))  # The same on Windows
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     # If this is set, git ignores the HOME above
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(home / ".gitconfig"))
@@ -60,14 +61,19 @@ def make_vault(path, files):
     for name, text in files.items():
         target = path / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+        target.write_text(text, encoding="utf-8", newline="\n")
     repo.git.add("-A")
     repo.git.commit("-m", "init")
     return repo
 
 
+def config_folder(home):
+    folder = "AppData/Local" if os.name == "nt" else ".config"
+    return home / folder / "ThaNote"
+
+
 def write_config(home, projects, last_project):
-    config = home / ".config" / "ThaNote"
+    config = config_folder(home)
     config.mkdir(parents=True)
     (config / "config.json").write_text(
         json.dumps(

@@ -53,7 +53,7 @@ def test_nothing_is_executed_or_read(name, tmp_path):
     for file in ("secret.txt", "secret.css", "docinfo.html"):
         (tmp_path / file).write_text("TOP-SECRET")
     (tmp_path / "evil.conf").write_text("[attributes]\nx=TOP-SECRET\n[footer]\nTOP-SECRET\n")
-    page = converter.text_2_html(ATTACKS[name].format(folder=tmp_path))
+    page = converter.text_2_html(ATTACKS[name].format(folder=tmp_path.as_posix()))
     assert "<body" in page
     assert not (tmp_path / "executed").exists()
     assert "TOP-SECRET" not in page
@@ -126,3 +126,9 @@ def test_programs_do_not_see_the_environment(monkeypatch):
     output = safeasciidoc._run([sys.executable, "-c", code], "")
     assert "PATH" in output
     assert "SECRET_TOKEN" not in output
+
+
+def test_windows_paths_in_attributes():
+    assert r"C:\Users\x" in body('[quote,"C:\\Users\\x"]\nText')
+    # Not valid in any way, but it must not make the page unusable
+    assert "Text" in body('[quote,"C:\\Users \\" x"]\nText')

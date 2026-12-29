@@ -5,7 +5,7 @@ import json
 import threading
 
 import pytest
-from conftest import make_vault, wait_until, write_config
+from conftest import config_folder, make_vault, wait_until, write_config
 from PySide6 import QtCore, QtGui, QtTest, QtWebEngineCore, QtWidgets
 
 from vaultnotebook import (
@@ -153,7 +153,7 @@ def test_create_project_switches_to_it(window, tmp_path, monkeypatch, isolated_h
     assert window.git.repo.project_path == str(tmp_path / "fresh")
     assert window.git.repo.list_all_files() == [".gitignore", "index.asciidoc"]
     assert wait_until(lambda: heading(window) == "New project fresh")
-    saved = json.loads((isolated_home / ".config/ThaNote/config.json").read_text())
+    saved = json.loads((config_folder(isolated_home) / "config.json").read_text())
     assert "fresh" in saved["projects"]
 
 
@@ -236,7 +236,7 @@ def test_text_can_still_be_dropped(window):
 def test_unused_editor_keeps_saved_geometry(window, isolated_home):
     window.projects.data["edit_window_geometry"] = [10, 20, 640, 480]
     window.close()
-    saved = json.loads((isolated_home / ".config/ThaNote/config.json").read_text())
+    saved = json.loads((config_folder(isolated_home) / "config.json").read_text())
     assert saved["edit_window_geometry"] == [10, 20, 640, 480]
 
 
@@ -467,7 +467,7 @@ def test_manual_fits_the_window(window):
 
 
 def test_broken_config_is_kept(window, isolated_home):
-    folder = isolated_home / ".config/ThaNote"
+    folder = config_folder(isolated_home)
     (folder / "config.json").write_text('{"projects": {"va')
     window.projects.read_config()
     window.projects.write_config()
@@ -721,9 +721,9 @@ def test_switch_project_during_sync(window, tmp_path, monkeypatch):
     monkeypatch.setattr(notegit, "SHUTDOWN_GRACE_MS", 100)
     script = tmp_path / "ssh"
     started = tmp_path / "started"
-    script.write_text(f'#!/bin/sh\ntouch "{started}"\nexec sleep 30\n')
+    script.write_text(f'#!/bin/sh\ntouch "{started.as_posix()}"\nexec sleep 30\n')
     script.chmod(0o755)
-    monkeypatch.setenv("GIT_SSH_COMMAND", str(script))
+    monkeypatch.setenv("GIT_SSH_COMMAND", script.as_posix())
     old = window.git.repo
     old.add_remote("origin", "ssh://example.invalid/x.git")
     head = old.repo.head.commit
@@ -750,7 +750,7 @@ def test_switch_project_during_sync(window, tmp_path, monkeypatch):
 
 def test_deleted_page_is_not_created_again(window, isolated_home, tmp_path):
     window.close()
-    config = isolated_home / ".config/ThaNote/config.json"
+    config = config_folder(isolated_home) / "config.json"
     data = json.loads(config.read_text())
     data["projects"]["vault"]["last_ascii_file"] = "sub/deleted.adoc"
     config.write_text(json.dumps(data))

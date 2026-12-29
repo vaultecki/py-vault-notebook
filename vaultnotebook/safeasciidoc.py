@@ -13,6 +13,7 @@ replaced instead, for the whole process.
 """
 
 import ast
+import contextlib
 import html
 import io
 import json
@@ -169,8 +170,9 @@ def _convert_cell(text: str) -> str:
 def _install() -> None:
     """Replace the dangerous functions of asciidoc-py."""
     original_system = _asciidoc.system
+    original_parse_attributes = _asciidoc.parse_attributes
     # Better no pages than unprotected ones, if a new version is built differently
-    for name in ("filter_lines", "subprocess"):
+    for name in ("filter_lines", "parse_attributes", "subprocess"):
         if not hasattr(_asciidoc, name):
             raise RuntimeError(f"Unknown version of asciidoc-py: {name} is missing")
 
@@ -180,7 +182,18 @@ def _install() -> None:
             return None
         return original_system(name, args, is_macro, attrs)
 
+    def parse_attributes(attrs: str, output_dict: dict[str, Any]) -> None:
+        """Fix an error of asciidoc-py: a text such as a Windows path made a page unusable."""
+        try:
+            original_parse_attributes(attrs, output_dict)
+        except TypeError:
+            # It reads the texts like Python code, in which \U starts a special character
+            with contextlib.suppress(TypeError):
+                original_parse_attributes(attrs.replace("\\", "\\\\"), output_dict)
+            output_dict["0"] = attrs
+
     _asciidoc.eval = _evaluate
+    _asciidoc.parse_attributes = parse_attributes
     _asciidoc.system = system
     _asciidoc.filter_lines = _filter_lines
     _asciidoc.open = _open

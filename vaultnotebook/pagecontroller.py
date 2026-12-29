@@ -473,7 +473,7 @@ class PageController(QtCore.QObject):
 
             if not url_path.is_file():
                 logger.warning(f"File does not exist: {url_path}")
-                file_name = str(relative_path)
+                file_name = relative_path.as_posix()
 
                 # Ask user if they want to create the file with template selection
                 dialog = NewFileDialog(file_name, self._window)
@@ -508,7 +508,7 @@ class PageController(QtCore.QObject):
                     logger.info("User cancelled file creation")
                 return
 
-            file_name = str(relative_path)
+            file_name = relative_path.as_posix()
             logger.info(f"Loading relative page: {file_name}")
             self.load_page(file_name)
 
@@ -544,7 +544,7 @@ class PageController(QtCore.QObject):
                 self._update_breadcrumb(".")  # The manual
                 return
 
-            file_name = str(url_path.relative_to(project_path_resolved))
+            file_name = url_path.relative_to(project_path_resolved).as_posix()
             self._update_breadcrumb(file_name)
 
             # Only update if it's an editable file

@@ -15,6 +15,8 @@ The name comes from vaultcity.net, the home of my projects. It does not mean tha
 ## Features
 
 - **Write and read** AsciiDoc pages, with templates for meetings, projects, people and how-tos
+- **Rename, move and delete** pages, the links in all other pages are adapted
+- **Backlinks**: which pages link to this one?
 - **Version history** for every page, including a comparison of versions
 - **Sync** through git remotes: pull on start, commit and push on save
 - **Search** the current page, or all pages ranked by relevance
@@ -81,7 +83,7 @@ step. In the app, *Menu › Help* or `F1` opens it. This is the short version:
 | ← Back | Previous page, also `Alt+Left` |
 | Search box | Finds text on the current page while you type. `Enter` or *Search* searches all pages |
 | Edit Page | Open the current page in the editor, also `Ctrl+E` |
-| Menu | PDF export, graph, maintenance page, commits, projects, git settings and help |
+| Menu | Rename, move or delete the page, backlinks, PDF export, graph, maintenance page, commits, projects, git settings and help |
 
 The path above the page is clickable. A folder opens its index page, or a list
 of its files if it has none.

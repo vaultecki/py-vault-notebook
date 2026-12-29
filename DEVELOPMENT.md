@@ -151,6 +151,8 @@ def load_document(
 | `main.py` | Main window, coordinates the parts below |
 | `projects.py` | Projects and settings |
 | `pagecontroller.py` | Showing pages, links, breadcrumb, PDF export |
+| `pageactions.py` | Backlinks, renaming, moving and deleting the current page |
+| `pagechanges.py` | Changing the files and links for that |
 | `searchcontroller.py` | Search box |
 | `gitcontroller.py` | Opening the repository, sync state, git dialogs |
 | `newfiledialog.py` | Dialog for new pages |
@@ -178,6 +180,7 @@ QMainWindow
     │   └── CommitBrowserDialog (QDialog)
     ├── PageController (QObject)
     │   └── NotebookPage (QWebEnginePage)
+    ├── PageActions (QObject)
     ├── SearchController (QObject)
     └── EditPage (QWidget)
         └── DocBrowserDialog (QDialog)

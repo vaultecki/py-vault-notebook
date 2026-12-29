@@ -48,3 +48,21 @@ def test_graph_escapes_file_names(tmp_path):
     data = re.search(r"const nodes = (.*);", html).group(1)
     assert "</script>" not in data
     assert json.loads(data)[0]["id"] == name
+
+
+def test_backlinks(tmp_path):
+    files = {
+        "index.adoc": "link:sub/a.adoc[A] link:sub/a.adoc#x[again]",
+        "sub/a.adoc": "link:a.adoc#top[self]",
+        "sub/b & c.adoc": "link:a.adoc[A]",
+        "sub/code.adoc": "----\nlink:a.adoc[A]\n----",
+    }
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(text)
+    names = list(files)
+    path = str(tmp_path)
+    assert wikipages.find_backlinks("sub/a.adoc", names, path) == ["index.adoc", "sub/b & c.adoc"]
+    page = wikipages.generate_backlinks_page("sub/a.adoc", names, path)
+    assert '<a href="./sub/b%20%26%20c.adoc">sub/b &amp; c.adoc</a>' in page
+    assert "No page links" in wikipages.generate_backlinks_page("index.adoc", names, path)

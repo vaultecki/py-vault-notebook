@@ -114,6 +114,54 @@ def analyze_wiki_structure(files: list[str], project_path: str) -> dict[str, Any
     return {"orphaned": orphaned, "orphaned_by_type": orphaned_by_type, "wanted": wanted}
 
 
+def find_backlinks(page: str, files: list[str], project_path: str) -> list[str]:
+    """List the pages that link to a page.
+
+    Args:
+        page: Path of the page, relative to the project root, with '/'
+        files: List of file paths in the project
+        project_path: Base path of the project
+
+    Returns:
+        Sorted paths, without the page itself
+    """
+    known_files = {*files, page}
+    result = []
+    for file in files:
+        if file == page or not file.lower().endswith((".adoc", ".asciidoc")):
+            continue
+        text = text_cache.get_file_content(pathlib.Path(project_path) / file) or ""
+        if any(resolve_link(file, link, known_files) == page for link in find_links(text)):
+            result.append(file)
+    return sorted(result, key=str.lower)
+
+
+def generate_backlinks_page(page: str, files: list[str], project_path: str) -> str:
+    """Generate a list of the pages that link to a page.
+
+    Args:
+        page: Path of the page, relative to the project root, with '/'
+        files: List of file paths in the project
+        project_path: Base path of the project
+
+    Returns:
+        AsciiDoc formatted page with links relative to the project
+    """
+
+    def link(file: str) -> str:
+        return f'<a href="./{urllib.parse.quote(file)}">{html.escape(file)}</a>'
+
+    # Plain HTML, since link: does not support every file name
+    result = f"== Pages that link here\n\n++++\n<p>Links to {link(page)}:</p>\n"
+    backlinks = find_backlinks(page, files, project_path)
+    if backlinks:
+        items = "".join(f"<li>{link(file)}</li>\n" for file in backlinks)
+        result += f"<ul>\n{items}</ul>\n"
+    else:
+        result += "<p><em>No page links to this page.</em></p>\n"
+    return result + "++++\n"
+
+
 def generate_folder_page(folder: str, files: list[str]) -> str:
     """Generate an overview of a folder that has no index page.
 

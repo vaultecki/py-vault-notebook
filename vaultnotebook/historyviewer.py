@@ -143,7 +143,7 @@ class HistoryViewerDialog(QtWidgets.QDialog):
         commit = self.commits[index]
 
         # Load file content at this commit
-        content = self.git_wrapper.get_file_at_commit(self.file_path, commit["full_hash"])
+        content = self.git_wrapper.get_file_at_commit(commit["path"], commit["full_hash"])
 
         if content is not None:
             # Show commit info
@@ -181,7 +181,10 @@ class HistoryViewerDialog(QtWidgets.QDialog):
 
         # Get diff
         diff = self.git_wrapper.get_file_diff(
-            self.file_path, older_commit["full_hash"], newer_commit["full_hash"]
+            newer_commit["path"],
+            older_commit["full_hash"],
+            newer_commit["full_hash"],
+            older_commit["path"],
         )
 
         # Format and colorize diff

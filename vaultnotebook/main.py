@@ -14,6 +14,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from vaultnotebook import editpage, safewrite
 from vaultnotebook.gitcontroller import GitController
+from vaultnotebook.pageactions import PageActions
 from vaultnotebook.pagecontroller import PageController
 from vaultnotebook.projects import ProjectManager
 from vaultnotebook.searchcontroller import SearchController
@@ -45,12 +46,16 @@ class Notebook(QtWidgets.QMainWindow):
         self.edit_page_window = editpage.EditPage()
         self.git = GitController(self, self._dialog_parent)
         self.pages = PageController(self, self.projects, self.git)
+        self.actions_for_page = PageActions(self, self.projects, self.git, self.pages)
         self.search = SearchController(self, self.projects, self.git, self.pages)
 
         self.project_drop_down = QtWidgets.QComboBox()
         self.statusBar().addPermanentWidget(self.git.sync_button)
         self.git.message.connect(lambda text: self.statusBar().showMessage(text, 15000))
         self.pages.message.connect(lambda text: self.statusBar().showMessage(text, 15000))
+        self.actions_for_page.message.connect(
+            lambda text: self.statusBar().showMessage(text, 15000)
+        )
         self.init_ui()
 
         self._initialize_repository()
@@ -201,7 +206,12 @@ class Notebook(QtWidgets.QMainWindow):
             parent: Button the menu belongs to
         """
         groups: list[list[tuple[str, str, Callable[[], None]]]] = [
-            [("Export as PDF …", "", self.pages.export_pdf)],
+            [
+                ("Pages that link here", "", self.actions_for_page.show_backlinks),
+                ("Rename or move page …", "F2", self.actions_for_page.rename_page),
+                ("Delete page …", "", self.actions_for_page.delete_page),
+                ("Export page as PDF …", "", self.pages.export_pdf),
+            ],
             [
                 ("Graph of all pages", "", self.pages.show_graph),
                 ("Maintenance", "", self.pages.show_maintenance_page),
@@ -328,6 +338,12 @@ class Notebook(QtWidgets.QMainWindow):
             return
 
         file_name = self.pages.current_file_name
+        if not (pathlib.Path(self.projects.path) / file_name).is_file():
+            # For example after going back to it
+            QtWidgets.QMessageBox.warning(
+                self, "Error", f"The page {file_name} does not exist any more"
+            )
+            return
         file_extension = file_name.split(".")[-1].lower()
 
         if file_extension in ["adoc", "asciidoc"]:

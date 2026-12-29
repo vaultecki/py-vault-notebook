@@ -216,29 +216,38 @@ class EditPage(QtWidgets.QWidget):
         else:
             QtWidgets.QMessageBox.warning(self, "Error", "No file loaded")
 
-    def _confirm_link(self, file: pathlib.Path) -> bool:
-        """Ask before copying what a symbolic link points to.
+    def _file_to_copy(self, file: pathlib.Path) -> pathlib.Path | None:
+        """Find the file to copy into the project, and ask first if it is a symbolic link.
 
-        The project may be synced with a server, and the name does not show what the file
-        really is. The link itself would not work on other computers.
+        The project may be synced with a server, and the name of a link does not show what
+        the file really is. The link itself would not work on other computers.
 
         Args:
-            file: File to copy into the project
+            file: File the user has chosen
 
         Returns:
-            True if the file can be copied
+            The file without links, so that exactly the file in the question is copied, even
+            if the link is changed meanwhile. None if nothing should be copied
         """
+        source = file.resolve()
+        if not source.is_file():
+            # Missing, a folder or something like a pipe
+            logger.warning(f"{file} is no file: {source}")
+            QtWidgets.QMessageBox.warning(
+                self, "Copy file", f"'{file.name}' does not exist or is not a normal file."
+            )
+            return None
         if not file.is_symlink():
-            return True
+            return source
         reply = QtWidgets.QMessageBox.question(
             self,
             "Copy file",
-            f"'{file.name}' is a link to this file:\n{file.resolve()}\n\n"
+            f"'{file.name}' is a link to this file:\n{source}\n\n"
             "Do you want to copy this file into the project?",
             QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No,
             QtWidgets.QMessageBox.StandardButton.No,
         )
-        return reply == QtWidgets.QMessageBox.StandardButton.Yes
+        return source if reply == QtWidgets.QMessageBox.StandardButton.Yes else None
 
     def on_upload(self) -> None:
         """Upload a file to the project directory."""
@@ -262,7 +271,8 @@ class EditPage(QtWidgets.QWidget):
         self.project_data.update({"import_dir": str(import_file.parent)})
         self.project_data_changed.emit(self.project_data)
 
-        if not self._confirm_link(import_file):
+        source = self._file_to_copy(import_file)
+        if not source:
             return
 
         # Get project path
@@ -296,9 +306,9 @@ class EditPage(QtWidgets.QWidget):
             target_path.parent.mkdir(parents=True, exist_ok=True)
 
             # Copy file
-            if import_file.resolve() != target_path:
-                shutil.copy(import_file, target_path)
-            logger.info(f"File {import_file} copied to {target_path}")
+            if source != target_path:
+                shutil.copy(source, target_path)
+            logger.info(f"File {source} copied to {target_path}")
 
             # Notify about new file
             self.project_new_file.emit(file_name_for_git)
@@ -531,7 +541,8 @@ class EditPage(QtWidgets.QWidget):
             logger.error("No project path set")
             return
 
-        if not self._confirm_link(import_file):
+        source = self._file_to_copy(import_file)
+        if not source:
             return
 
         project_path = pathlib.Path(project_path_str)
@@ -567,9 +578,9 @@ class EditPage(QtWidgets.QWidget):
             target_resolved.parent.mkdir(parents=True, exist_ok=True)
 
             # Copy the image
-            if import_file.resolve() != target_resolved:
-                shutil.copy(import_file, target_resolved)
-            logger.info(f"Image copied to {target_resolved}")
+            if source != target_resolved:
+                shutil.copy(source, target_resolved)
+            logger.info(f"Image {source} copied to {target_resolved}")
 
             # Link is relative to the current document, always with forward slashes
             document_dir = (project_resolved / self.file_name).parent

@@ -31,6 +31,9 @@ FILE_POLICY = (
 # no letters take three, so this is about 1.2 MB of normal HTML
 MAX_CONTENT_LENGTH = 2_000_000
 
+# Longer than any normal export takes
+PRINT_TIMEOUT_MS = 60_000
+
 # Files that run something when they are opened
 PROGRAMS = (
     *(".appimage", ".bat", ".cmd", ".com", ".cpl", ".desktop", ".exe", ".hta", ".jar", ".js"),
@@ -108,6 +111,27 @@ class NotebookPage(QtWebEngineCore.QWebEnginePage):
         return super().acceptNavigationRequest(url, _type, isMainFrame)
 
 
+class BusyDialog(QtWidgets.QDialog):
+    """Shows that the user has to wait. Escape and the close button do nothing."""
+
+    def __init__(self, title: str, text: str, parent: QtWidgets.QWidget) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal)
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.addWidget(QtWidgets.QLabel(text))
+        progress = QtWidgets.QProgressBar()
+        progress.setRange(0, 0)
+        layout.addWidget(progress)
+
+    def reject(self) -> None:
+        """Called for Escape."""
+
+    def closeEvent(self, event: QtGui.QCloseEvent) -> None:
+        """Stay open."""
+        event.ignore()
+
+
 class PageController(QtCore.QObject):
     """Loads pages of the current project into the web view and follows links.
 
@@ -128,6 +152,9 @@ class PageController(QtCore.QObject):
         # Page that is being converted, and its URL
         self._task: background.Task | None = None
         self._task_url = QtCore.QUrl()
+        # No other page may be loaded while a page is printed
+        self._printing = False
+        self._loading = False
 
         self.breadcrumb = QtWidgets.QLabel()
         self.breadcrumb.linkActivated.connect(self.show_folder)
@@ -140,6 +167,9 @@ class PageController(QtCore.QObject):
         self.web_page.nav_link_clicked_internal_signal.connect(self.on_internal_url, queued)
         self.web_page.nav_link_clicked_external_signal.connect(self.on_external_url, queued)
         self.web_engine_view.setPage(self.web_page)
+
+        self.web_page.loadStarted.connect(self._on_load_started)
+        self.web_page.loadFinished.connect(self._on_load_finished)
 
         # Connect to URL change events to track current file
         self.web_page.urlChanged.connect(self.on_url_changed)
@@ -205,6 +235,7 @@ class PageController(QtCore.QObject):
         ]:
             logger.info(f"Opening file in webview: {full_file_path}")
             self._cancel_conversion()
+            self._loading = True
             self.web_page.load(base_url)
             return
 
@@ -274,6 +305,7 @@ class PageController(QtCore.QObject):
             # Scripts never run in an <img>
             name = url.fileName(QtCore.QUrl.ComponentFormattingOption.FullyEncoded)
             image = f'<img src="./{html.escape(name)}" style="max-width: 100%">'
+            self._loading = True
             self.web_page.setContent(
                 b"<!DOCTYPE html>\n" + start + image.encode(), "text/html", url
             )
@@ -297,6 +329,7 @@ class PageController(QtCore.QObject):
         if len(urllib.parse.quote_from_bytes(content)) > MAX_CONTENT_LENGTH:
             self.on_external_url(url)
             return
+        self._loading = True
         self.web_page.setContent(content, "text/html", url)
 
     def _show_converted(self, text: str, url: QtCore.QUrl) -> None:
@@ -316,12 +349,22 @@ class PageController(QtCore.QObject):
         task = self._task
         if task is None or not task.done():
             return  # From an older page
+        if self._printing:
+            return  # _print() calls this again
         self._task = None
         try:
             page = task.result()
         except Exception as e:
             page = f"<h1>Conversion Error</h1><pre>{html.escape(str(e))}</pre>"
+        self._loading = True
         self.web_page.setHtml(page, self._task_url)
+
+    def _on_load_started(self) -> None:
+        # Qt sends this with a delay, so the methods that load a page set it as well
+        self._loading = True
+
+    def _on_load_finished(self) -> None:
+        self._loading = False
 
     def _cancel_conversion(self) -> None:
         """Do not show the page that is being converted."""
@@ -346,6 +389,7 @@ class PageController(QtCore.QObject):
             folder: Links are relative to this folder
         """
         self._cancel_conversion()
+        self._loading = True
         self.web_page.setHtml(text, QtCore.QUrl.fromLocalFile(folder + "/"))
 
     def show_folder(self, folder: str) -> None:
@@ -589,12 +633,14 @@ class PageController(QtCore.QObject):
             export_dir = pathlib.Path.home()
 
         export_dir_str = self.projects.data.get("export_dir", str(export_dir))
-        export_dir = pathlib.Path(export_dir_str)
+        if pathlib.Path(export_dir_str).is_dir():
+            export_dir = pathlib.Path(export_dir_str)
 
-        current_page_name = pathlib.Path(self.web_page.url().fileName())
+        # Generated pages, for example the graph, have no name
+        page_name = pathlib.Path(self.web_page.url().fileName()).stem or self.projects.current_name
         date_str = datetime.datetime.now().strftime("%Y-%m-%d")
 
-        file_name = f"{date_str}_{current_page_name.stem}.pdf"
+        file_name = f"{date_str}_{page_name}.pdf"
         default_pdf_path = export_dir / file_name
 
         pdf_file_dialog = QtWidgets.QFileDialog.getSaveFileName(
@@ -606,51 +652,65 @@ class PageController(QtCore.QObject):
             export_parent_dir = str(pathlib.Path(pdf_file_path_str).parent)
             self.projects.data.update({"export_dir": export_parent_dir})
 
-            exported = self._print(pdf_file_path_str)
-            if exported:
-                logger.info(f"Page exported to {pdf_file_path_str}")
-                self.message.emit(f"Saved {pdf_file_path_str}")
-            elif exported is False:
-                logger.error(f"PDF export to {pdf_file_path_str} failed")
+            try:
+                data = self._print()
+                if not data:
+                    raise OSError("The PDF file could not be created.")
+                safewrite.write_bytes(pathlib.Path(pdf_file_path_str), data)
+            except OSError as e:
+                logger.error(f"PDF export to {pdf_file_path_str} failed: {e}")
                 QtWidgets.QMessageBox.critical(
                     self._window,
                     "Error",
-                    f"The page could not be saved as\n{pdf_file_path_str}\n\n"
-                    "Please check that the folder exists and that you can write to it.",
+                    f"The page could not be saved as\n{pdf_file_path_str}\n\n{e}",
                 )
+                return
+            logger.info(f"Page exported to {pdf_file_path_str}")
+            self.message.emit(f"Saved {pdf_file_path_str}")
         else:
             logger.warning("PDF export cancelled")
 
-    def _print(self, path: str) -> bool | None:
-        """Save the shown page as PDF and wait for it.
+    def _print(self) -> bytes:
+        """Convert the shown page to PDF and wait for it.
 
-        The window is blocked meanwhile: Qt gives up without a message when the page
-        changes or the window is closed.
-
-        Args:
-            path: Where to save the file
+        The window is blocked meanwhile, and the user cannot cancel: if the page changes, Qt
+        gives up without a message, and all later exports fail as well.
 
         Returns:
-            True if the file was saved, None if the user did not want to wait
+            Content of the file, empty after an error
         """
-        result: list[bool] = []
-        dialog = QtWidgets.QProgressDialog("Saving the PDF file …", "Cancel", 0, 0, self._window)
-        dialog.setWindowTitle("Export")
-        dialog.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal)
-
-        def finish(success: bool) -> None:
-            result.append(success)
-            dialog.accept()
-
+        result: list[bytes] = []
         page = self.web_page
-        connections = [
-            page.pdfPrintingFinished.connect(lambda _path, success: finish(success)),
-            page.loadStarted.connect(lambda: finish(False)),
-            page.renderProcessTerminated.connect(lambda *_: finish(False)),
-        ]
-        QtCore.QTimer.singleShot(0, dialog, lambda: page.printToPdf(path))
+        dialog = BusyDialog("Export", "Creating the PDF file …", self._window)
+
+        def finish(data: bytes) -> None:
+            if not result:  # The first one counts
+                result.append(data)
+                dialog.accept()
+
+        def start() -> None:
+            # First the page that is still being converted or loaded
+            if self._task or self._loading:
+                return
+            timer.stop()
+            self._printing = True
+            page.loadStarted.connect(give_up)
+            page.printToPdf(lambda data: finish(bytes(data.data())))
+
+        def give_up() -> None:
+            finish(b"")
+
+        page.renderProcessTerminated.connect(give_up)
+        timer = QtCore.QTimer(dialog, interval=20)
+        timer.timeout.connect(start)
+        timer.start()
+        QtCore.QTimer.singleShot(PRINT_TIMEOUT_MS, dialog, give_up)
         dialog.exec()
-        for connection in connections:
-            QtCore.QObject.disconnect(connection)
+
+        page.renderProcessTerminated.disconnect(give_up)
+        if self._printing:
+            page.loadStarted.disconnect(give_up)
+        self._printing = False
         dialog.deleteLater()
-        return result[0] if result else None
+        self._on_converted()
+        return result[0] if result else b""

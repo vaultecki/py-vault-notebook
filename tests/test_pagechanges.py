@@ -3,6 +3,7 @@
 
 """Renaming, moving and deleting pages."""
 
+import itertools
 import re
 import threading
 import urllib.parse
@@ -291,3 +292,65 @@ def test_no_sync_comes_in_between(note, project, fails):
     assert busy == [True]
     # The push after the commit may still be running
     assert wait_until(lambda: not is_locked(), 2000)
+
+
+def test_history_over_several_renames(note, project):
+    names = [OLD, "Größe/Übung 1.adoc", "Größe/Übung (2) 'x'.adoc", "ß/€.adoc"]
+    for number, (old, new) in enumerate(itertools.pairwise(names)):
+        (project / old).write_text(f"{FILES[OLD]}\nVersion {number}\n", encoding="utf-8")
+        # Separators of the output of git, a line break and nothing else
+        note.repo.git.commit("-am", "a\x1fb\x1ec\x1f\x1ed\n\ntext \x1e")
+        note.change_files(
+            lambda files, old=old, new=new: pagechanges.rename_page(project, files, old, new),
+            f"Rename {number}",
+        )
+    history = note.get_file_history(names[-1])
+    assert [(commit["message"], commit["path"]) for commit in history] == [
+        ("Rename 2", names[3]),
+        ("a\x1fb\x1ec\x1f\x1ed", names[2]),
+        ("Rename 1", names[2]),
+        ("a\x1fb\x1ec\x1f\x1ed", names[1]),
+        ("Rename 0", names[1]),
+        ("a\x1fb\x1ec\x1f\x1ed", names[0]),
+        ("init", names[0]),
+    ]
+    texts = [note.get_file_at_commit(c["path"], c["full_hash"]) for c in history]
+    assert all(text.startswith("= Garden") for text in texts)
+    # Every version can be compared with the one before it
+    for index, (new, old) in enumerate(itertools.pairwise(history)):
+        diff = note.get_file_diff(new["path"], old["full_hash"], new["full_hash"], old["path"])
+        assert diff.startswith("diff --git") == (texts[index] != texts[index + 1])
+
+
+def test_moved_file_is_compared_with_its_old_version(note, project):
+    commit = note.repo.head.commit.hexsha
+    (project / OLD).rename(project / "yard ä.adoc")
+    with (project / "yard ä.adoc").open("a", encoding="utf-8") as file:
+        file.write("new line\n")
+    diff = note.get_file_diff("yard ä.adoc", commit, None, OLD)
+    assert "+new line" in diff
+    assert "-link:" not in diff
+
+
+def test_failed_commit_of_many_files_falls_back_to_single_commits(note, project, monkeypatch):
+    commit_files = note.local.commit_files
+    changed = []
+
+    def only_single_files(repo, names, message):
+        if len(names) > 1:
+            changed.extend(names)
+            (project / ".git/index.lock").touch()
+        try:
+            return commit_files(repo, names, message)
+        finally:
+            (project / ".git/index.lock").unlink(missing_ok=True)
+
+    monkeypatch.setattr(note.local, "commit_files", only_single_files)
+    head = note.repo.head.commit
+    _change, committed = note.change_files(rename(project, "yard.adoc"), "Rename")
+    assert not committed
+    note.sync()
+    assert wait_until(lambda: not note.local.problem(note.repo))
+    commits = list(note.repo.iter_commits(f"{head}..HEAD"))
+    assert len(commits) == len(changed) > 3
+    assert sorted(name for commit in commits for name in commit.stats.files) == sorted(changed)

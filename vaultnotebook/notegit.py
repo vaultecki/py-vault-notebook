@@ -704,10 +704,12 @@ class NoteGit(QtCore.QObject):
             return []
         keys = ("hash", "full_hash", "date", "author", "message", "path")
         result = []
-        for entry in log.split("\x1e")[1:]:
-            commit = dict(zip(keys, entry.split("\x1f", 5), strict=True))
-            commit["path"] = commit["path"].strip("\0\n") or file_path
-            result.append(commit)
+        # A message may contain any character, so look for the hash as well
+        for entry in re.split(r"\x1e(?=[0-9a-f]+\x1f[0-9a-f]{40,64}\x1f)", log)[1:]:
+            *values, rest = entry.split("\x1f", 4)
+            message, _, path = rest.rpartition("\x1f")
+            values += [message, path.strip("\0\n") or file_path]
+            result.append(dict(zip(keys, values, strict=True)))
         return result
 
     def get_file_at_commit(self, file_path: str, commit_hash: str) -> str | None:
@@ -731,9 +733,11 @@ class NoteGit(QtCore.QObject):
         """
         commits = [old_commit] if new_commit is None else [old_commit, new_commit]
         try:
-            if new_commit and old_path and old_path != file_path:
-                versions = (f"{old_commit}:{old_path}", f"{new_commit}:{file_path}")
-                return str(self.repo.git.diff(*versions))
+            if old_path and old_path != file_path:
+                old_version = f"{old_commit}:{old_path}"
+                if new_commit is None:
+                    return str(self.repo.git.diff(old_version, "--", file_path))
+                return str(self.repo.git.diff(old_version, f"{new_commit}:{file_path}"))
             return str(self.repo.git.diff(*commits, "--", file_path))
         except Exception as e:
             logger.error(f"Error diffing {file_path}: {e}")

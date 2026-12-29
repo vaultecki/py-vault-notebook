@@ -23,6 +23,12 @@ POLICY = (
     "base-uri 'none'; form-action 'none'"
 )
 
+# In a PDF nobody can scroll to the side
+PRINT_STYLE = (
+    "@media print { td, th, pre { overflow-wrap: anywhere !important; } "
+    "img { max-width: 100% !important; object-fit: contain; } }"
+)
+
 # asciidoc-py keeps its state in global variables
 _lock = threading.Lock()
 
@@ -69,5 +75,6 @@ def text_2_html(text_in: str) -> str:
     policy = POLICY.format(nonce=nonce)
     return (
         f'<!DOCTYPE html>\n<meta http-equiv="Content-Security-Policy" content="{policy}">\n'
+        f"<style>{PRINT_STYLE}</style>\n"
         f'<script nonce="{nonce}">\n{script}\n</script>\n' + page.removeprefix("<!DOCTYPE html>\n")
     )

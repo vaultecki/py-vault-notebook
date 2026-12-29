@@ -133,6 +133,19 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
             z-index: 1000;
         }}
 
+        @media print {{
+            /* The whole graph on one page */
+            #graph-container {{
+                height: auto;
+            }}
+
+            #graph-container svg {{
+                width: 100%;
+                height: auto;
+                max-height: 80vh;
+            }}
+        }}
+
         .legend {{
             position: absolute;
             top: 20px;
@@ -194,7 +207,8 @@ def generate_graph_html(files: list[str], project_path: str) -> str:
         const svg = d3.select('#graph-container')
             .append('svg')
             .attr('width', width)
-            .attr('height', height);
+            .attr('height', height)
+            .attr('viewBox', `0 0 ${{width}} ${{height}}`);
 
         const g = svg.append('g');
 

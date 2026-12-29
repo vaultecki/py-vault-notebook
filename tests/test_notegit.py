@@ -21,6 +21,11 @@ def note(app, tmp_path):
     wrapper.cleanup()
 
 
+def is_pushed(repo, bare):
+    # bare.heads would stumble over the lock files of a running push
+    return repo.head.commit.hexsha in bare.git.for_each_ref("--format=%(objectname)")
+
+
 def test_remote_management(note):
     assert note.get_remotes() == []
     assert note.add_remote("origin", "/tmp/x.git")
@@ -61,7 +66,7 @@ def test_push_to_remote_added_without_upstream(note, tmp_path):
     assert note.add_remote("origin", str(tmp_path / "bare.git"))
     (tmp_path / "vault/a.adoc").write_text("two\n")
     note.update_file("a.adoc")
-    assert wait_until(lambda: bare.heads and bare.heads[0].commit == note.repo.head.commit)
+    assert wait_until(lambda: is_pushed(note.repo, bare))
 
 
 @pytest.mark.parametrize("rebase", ["true", "false"])
@@ -121,7 +126,7 @@ def test_leftover_commits_are_pushed_on_start(app, tmp_path):
     repo.git.commit("-am", "offline")
     note = notegit.NoteGit(str(tmp_path / "vault"))
     try:
-        assert wait_until(lambda: bare.heads[0].commit == repo.head.commit)
+        assert wait_until(lambda: is_pushed(repo, bare))
     finally:
         note.cleanup()
 
@@ -221,7 +226,7 @@ def test_saving_waits_for_a_running_merge(synced, tmp_path):
     assert (tmp_path / "end").exists()
     assert note.repo.head.commit.summary == "Update file a.adoc"
     assert {"a.adoc", "b.adoc"} <= set(note.list_all_files())
-    assert wait_until(lambda: bare.heads[0].commit == note.repo.head.commit)
+    assert wait_until(lambda: is_pushed(note.repo, bare))
 
 
 def test_saving_does_not_wait_for_the_server(app, tmp_path, monkeypatch):
@@ -457,3 +462,18 @@ def test_branch_that_disappears_during_a_sync_is_explained(synced, monkeypatch):
     note.sync()
     assert wait_until(lambda: note.status.state is SyncState.FAILED)
     assert "git switch" in note.status.detail
+
+
+def test_late_message_of_a_sync_does_not_hide_a_failed_commit(note, tmp_path):
+    (tmp_path / "vault/a.adoc").write_text("two\n")
+    lock = tmp_path / "vault/.git/index.lock"
+    lock.touch()
+    assert not note.update_file("a.adoc")
+    for state in (SyncState.NO_REMOTE, SyncState.SYNCED):
+        note.git_worker.status_changed.emit(notegit.SyncStatus(state))
+        assert wait_until(lambda: note.status.state is SyncState.UNCOMMITTED, 1000)
+        assert "a.adoc" in note.status.detail
+    lock.unlink()
+    note.sync()
+    assert wait_until(lambda: note.status.state is SyncState.NO_REMOTE)
+    assert not note.repo.is_dirty()

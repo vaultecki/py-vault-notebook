@@ -1,5 +1,17 @@
 # Changelog - VaultNotebook
 
+## Unreleased
+
+### Changed
+- The PDF export shows when it is done. The window waits for it, so that closing it or changing
+  the page no longer loses the file
+- Before the target of a symbolic link is copied into the project, the editor asks
+
+### Fixed
+- A failed PDF export was not reported
+- If no branch is checked out, the state of the sync explains what to do
+- Programs used to convert pages no longer see the whole environment, which can contain passwords
+
 ## Version 0.4.2 - 2026-12-29
 
 ### Security
@@ -9,7 +21,7 @@
 ### Changed
 - The windows keep responding while a long page is converted
 - Saving is about twice as fast, and pages shown recently open immediately
-- HTML files that are longer than about 2 MB open in the browser, after a question
+- HTML files that are longer than about 1 MB open in the browser, after a question
 
 ### Fixed
 - A page that was deleted on another computer could be created again as *Empty page* on the next

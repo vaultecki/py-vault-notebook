@@ -251,7 +251,80 @@ def test_pdf_export(window, tmp_path, monkeypatch):
     monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", choose)
     window.pages.export_pdf()
     assert suggested[0].endswith("_index.pdf")
-    assert wait_until(lambda: target.exists() and target.read_bytes().startswith(b"%PDF"))
+    # No waiting: the export is complete, so closing the window now loses nothing
+    assert target.read_bytes().startswith(b"%PDF")
+    assert str(target) in window.statusBar().currentMessage()
+
+
+@pytest.mark.parametrize("problem", ["folder", "page changes"])
+def test_failed_pdf_export_is_reported(window, tmp_path, monkeypatch, problem):
+    target = tmp_path / ("missing/out.pdf" if problem == "folder" else "out.pdf")
+    errors = []
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a: (str(target), ""))
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a: errors.append(a[-1]))
+    if problem == "page changes":
+        page = window.pages.web_page
+        monkeypatch.setattr(page, "printToPdf", lambda path: window.pages.load_page("sub/a.adoc"))
+    window.pages.export_pdf()
+    assert str(target) in errors[0]
+    assert not target.exists()
+
+
+@pytest.mark.parametrize("action", ["close", "load", "discard"])
+def test_leaving_a_page_while_it_is_checked_saves_it(window, tmp_path, monkeypatch, action):
+    go = threading.Event()
+    convert = converter.text_2_html
+
+    def slow(text):
+        assert go.wait(10)
+        return convert(text)
+
+    monkeypatch.setattr(converter, "text_2_html", slow)
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: pytest.fail("asked"))
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: pytest.fail("asked"))
+    window.on_click_edit_page()
+    editor = window.edit_page_window
+    saved = []
+    editor.ascii_file_changed.connect(saved.append)
+    editor.text_field.setPlainText("== New\n")
+    editor.on_save_changes()
+    timer = threading.Timer(0.2, go.set)
+    timer.start()
+    if action == "close":
+        assert editor.close()
+    elif action == "load":
+        editor.load_document(window.projects.current, "vault", "sub/b.adoc", [])
+        assert editor.text_field.toPlainText() == FILES["sub/b.adoc"]
+    else:
+        editor.on_discard_changes()
+    assert (tmp_path / "vault/index.asciidoc").read_text() == "== New\n"
+    # The late signal of the check changes nothing
+    wait_until(lambda: False, 300)
+    assert saved == ["index.asciidoc"]
+    assert not editor.changed
+
+
+@pytest.mark.parametrize("answer", ["Yes", "No"])
+def test_targets_of_links_are_only_copied_after_a_question(window, tmp_path, monkeypatch, answer):
+    (tmp_path / "secret").write_text("x")
+    (tmp_path / "pic.png").symlink_to(tmp_path / "secret")
+    target = tmp_path / "vault/pic.png"
+    questions = []
+    reply = QMessageBox.StandardButton[answer]
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: questions.append(a[2]) or reply)
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a: (str(target), ""))
+    source = str(tmp_path / "pic.png")
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getOpenFileName", lambda *a: (source, ""))
+    window.on_click_edit_page()
+    for copy in (
+        lambda: window.edit_page_window.on_images_dropped([source]),
+        window.edit_page_window.on_upload,
+    ):
+        copy()
+        assert str(tmp_path / "secret") in questions.pop()
+        assert target.exists() == (answer == "Yes")
+        assert not target.is_symlink()
+        target.unlink(missing_ok=True)
 
 
 def test_loading_a_document_is_not_a_change(window):

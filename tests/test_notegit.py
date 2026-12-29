@@ -441,3 +441,17 @@ def test_child_process_is_stopped_on_cleanup(app, tmp_path, monkeypatch):
     if not stopped:
         os.kill(pid, 9)
     assert stopped
+
+
+def test_branch_that_disappears_during_a_sync_is_explained(synced, monkeypatch):
+    note, _other, _bare = synced
+    run_git = note.git_worker._run_git
+
+    def fetch_and_detach(repo, *args):
+        run_git(repo, *args)
+        repo.git.checkout("--detach")
+
+    monkeypatch.setattr(note.git_worker, "_run_git", fetch_and_detach)
+    note.sync()
+    assert wait_until(lambda: note.status.state is SyncState.FAILED)
+    assert "git switch" in note.status.detail

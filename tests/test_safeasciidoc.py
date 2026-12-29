@@ -5,8 +5,10 @@
 
 """Showing a page must not run programs or read other files."""
 
+import html
 import re
 import shutil
+import sys
 
 import pytest
 
@@ -100,3 +102,27 @@ def test_error_is_explained_every_time():
     for _ in range(2):
         with pytest.raises(ValueError, match="missing closing delimiter"):
             safeasciidoc.convert("== Page\n\n----\ncode\n")
+
+
+@pytest.mark.parametrize("fence", ["----", "....", "++++", "====", "|===", ""])
+def test_blocked_filters_leave_the_page_intact(fence):
+    """The text is shown as it is, and the rest of the page is not affected."""
+    cell = "|" if fence == "|===" else ""
+    text = f"{cell}a < b && </div></pre></table><h1>x</h1> <!--"
+    block = f"{fence}\n{text}\n{fence}" if fence else text
+    page = converter.text_2_html(f'[filter="x"]\n{block}\n\nThe *end*')
+    page = page[page.index("<body") :]
+    for tag in ("div", "pre", "table", "p"):
+        assert len(re.findall(rf"<{tag}\b", page)) == page.count(f"</{tag}>")
+    assert "<h1>x" not in page
+    assert "<!--" not in page
+    assert html.unescape(re.sub(r"<[^>]+>", "", page)).count(text.removeprefix("|")) == 1
+    assert "<p>The <strong>end</strong></p>" in page
+
+
+def test_programs_do_not_see_the_environment(monkeypatch):
+    monkeypatch.setenv("SECRET_TOKEN", "x")
+    code = "import os; print(sorted(os.environ))"
+    output = safeasciidoc._run([sys.executable, "-c", code], "")
+    assert "PATH" in output
+    assert "SECRET_TOKEN" not in output

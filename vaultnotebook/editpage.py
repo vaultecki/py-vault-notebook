@@ -216,6 +216,30 @@ class EditPage(QtWidgets.QWidget):
         else:
             QtWidgets.QMessageBox.warning(self, "Error", "No file loaded")
 
+    def _confirm_link(self, file: pathlib.Path) -> bool:
+        """Ask before copying what a symbolic link points to.
+
+        The project may be synced with a server, and the name does not show what the file
+        really is. The link itself would not work on other computers.
+
+        Args:
+            file: File to copy into the project
+
+        Returns:
+            True if the file can be copied
+        """
+        if not file.is_symlink():
+            return True
+        reply = QtWidgets.QMessageBox.question(
+            self,
+            "Copy file",
+            f"'{file.name}' is a link to this file:\n{file.resolve()}\n\n"
+            "Do you want to copy this file into the project?",
+            QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No,
+            QtWidgets.QMessageBox.StandardButton.No,
+        )
+        return reply == QtWidgets.QMessageBox.StandardButton.Yes
+
     def on_upload(self) -> None:
         """Upload a file to the project directory."""
         logger.info("Upload clicked")
@@ -237,6 +261,9 @@ class EditPage(QtWidgets.QWidget):
         # Update import directory in project data
         self.project_data.update({"import_dir": str(import_file.parent)})
         self.project_data_changed.emit(self.project_data)
+
+        if not self._confirm_link(import_file):
+            return
 
         # Get project path
         copy_dir = self.project_data.get("path")
@@ -502,6 +529,9 @@ class EditPage(QtWidgets.QWidget):
         project_path_str = self.project_data.get("path")
         if not project_path_str:
             logger.error("No project path set")
+            return
+
+        if not self._confirm_link(import_file):
             return
 
         project_path = pathlib.Path(project_path_str)

@@ -4,10 +4,11 @@
 
 [![Tests](https://github.com/vaultecki/py-vault-notebook/actions/workflows/tests.yml/badge.svg)](https://github.com/vaultecki/py-vault-notebook/actions/workflows/tests.yml)
 
-A desktop wiki for your own notes. Pages are plain [AsciiDoc](https://docs.asciidoctor.org/asciidoc/latest/syntax-quick-reference/)
+A desktop wiki for your own notes. Think of it as DokuWiki without the server. Pages are plain [AsciiDoc](https://docs.asciidoctor.org/asciidoc/latest/syntax-quick-reference/)
 files in a folder of your choice, and every change is versioned with git.
 There is no account and no cloud service: to sync between computers, add any
 git remote.
+The name comes from vaultcity.net, the home of my projects. It does not mean that notes are encrypted: they are plain text files.
 
 ![A page in VaultNotebook](vaultnotebook/data/manual/page.png)
 
@@ -191,9 +192,7 @@ More details are in [DEVELOPMENT.md](DEVELOPMENT.md), changes in
 - Package for Windows (exe)
 - Resolve merge conflicts in the app
 - Choose the git branch in the app
-- Markdown support
 - Full-text search index
-- Mobile companion app
 
 ## License
 

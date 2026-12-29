@@ -41,7 +41,7 @@ def test_user_config_is_written_to_repo_only(note, isolated_home):
 
 
 def test_history_content_and_diff(note, tmp_path):
-    (tmp_path / "vault/a.adoc").write_text("two\n")
+    (tmp_path / "vault/a.adoc").write_text("two\n", newline="\n")
     note.update_file("a.adoc")
     history = note.get_file_history("a.adoc")
     assert [c["message"] for c in history] == ["Update file a.adoc", "init"]
@@ -366,10 +366,10 @@ def test_staged_only_changes_are_preserved(app, tmp_path):
     vault = tmp_path / "vault"
     repo = make_vault(vault, {"a.adoc": "one\n", "b.adoc": "one\n"})
     # Completely staged, and staged with further changes
-    (vault / "a.adoc").write_text("staged\n")
-    (vault / "b.adoc").write_text("staged\n")
+    (vault / "a.adoc").write_text("staged\n", newline="\n")
+    (vault / "b.adoc").write_text("staged\n", newline="\n")
     repo.git.add("a.adoc", "b.adoc")
-    (vault / "b.adoc").write_text("staged\nnot staged\n")
+    (vault / "b.adoc").write_text("staged\nnot staged\n", newline="\n")
     head = repo.head.commit
     note = notegit.NoteGit(str(vault))
     try:
@@ -406,10 +406,12 @@ def test_failed_commit_of_a_new_file_is_repeated_after_a_restart(note, tmp_path)
 
 
 def test_commit_without_a_configured_name(note, tmp_path, isolated_home):
+    # Not possible on Windows: *
+    name = "ä [1].adoc" if os.name == "nt" else "ä [1]*.adoc"
     (isolated_home / ".gitconfig").write_text("[user]\n\tuseConfigOnly = true\n")
-    (tmp_path / "vault/ä [1]*.adoc").write_text("new\n")
-    assert note.add_file("ä [1]*.adoc")
-    assert files_in(note.repo.head.commit) == ["ä [1]*.adoc"]
+    (tmp_path / f"vault/{name}").write_text("new\n")
+    assert note.add_file(name)
+    assert files_in(note.repo.head.commit) == [name]
 
 
 @pytest.mark.skipif(os.name == "nt", reason="needs process groups")

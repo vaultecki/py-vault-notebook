@@ -290,7 +290,7 @@ class EditPage(QtWidgets.QWidget):
 
             # Ensure target is within project directory
             relative_path = target_path.relative_to(project_path)
-            file_name_for_git = str(relative_path)
+            file_name_for_git = relative_path.as_posix()
 
             # Create target directory if needed
             target_path.parent.mkdir(parents=True, exist_ok=True)
@@ -587,7 +587,7 @@ class EditPage(QtWidgets.QWidget):
             self.text_field.setFocus()
 
             # Notify about new file for git
-            self.project_new_file.emit(str(relative_path))
+            self.project_new_file.emit(relative_path.as_posix())
 
             logger.info(f"Inserted image link: {image_link}")
 

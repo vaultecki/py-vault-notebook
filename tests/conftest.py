@@ -61,7 +61,7 @@ def make_vault(path, files):
     for name, text in files.items():
         target = path / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+        target.write_text(text, encoding="utf-8", newline="\n")
     repo.git.add("-A")
     repo.git.commit("-m", "init")
     return repo

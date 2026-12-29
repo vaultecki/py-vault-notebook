@@ -20,6 +20,9 @@
 
 ### Fixed
 - A failed PDF export was not reported
+- Pages with a path such as `C:\Users` in quotation marks inside square brackets could not be shown
+  or saved
+- On Windows, pages in folders were written with `\` in the messages of the history
 - The graph and the maintenance page did not know images that are links, and looked for images in
   the wrong folder if a page sets `imagesdir`
 - Editing a page that was deleted meanwhile opened an editor with an error message as its text

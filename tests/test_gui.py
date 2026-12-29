@@ -721,9 +721,9 @@ def test_switch_project_during_sync(window, tmp_path, monkeypatch):
     monkeypatch.setattr(notegit, "SHUTDOWN_GRACE_MS", 100)
     script = tmp_path / "ssh"
     started = tmp_path / "started"
-    script.write_text(f'#!/bin/sh\ntouch "{started}"\nexec sleep 30\n')
+    script.write_text(f'#!/bin/sh\ntouch "{started.as_posix()}"\nexec sleep 30\n')
     script.chmod(0o755)
-    monkeypatch.setenv("GIT_SSH_COMMAND", str(script))
+    monkeypatch.setenv("GIT_SSH_COMMAND", script.as_posix())
     old = window.git.repo
     old.add_remote("origin", "ssh://example.invalid/x.git")
     head = old.repo.head.commit

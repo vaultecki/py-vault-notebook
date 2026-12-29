@@ -270,6 +270,10 @@ class LocalChanges:
                 if file_name not in staged:
                     self.commit(repo, file_name, f"Update file {file_name}")
 
+    def has_failed(self) -> bool:
+        """Return True if the commit of a file failed and was not repeated yet."""
+        return bool(self._failed)
+
     def problem(self, repo: git.Repo) -> SyncStatus | None:
         """Return why changes are not committed, None if everything is."""
         with self.lock:
@@ -607,6 +611,9 @@ class NoteGit(QtCore.QObject):
     @QtCore.Slot(object)
     def _set_status(self, status: SyncStatus) -> None:
         """Remember and announce the state of the synchronisation."""
+        if not status.state.is_problem and self.local.has_failed():
+            # The worker checked this before a commit failed, and its message comes late
+            status = self.local.problem(self.repo) or status
         logger.info(f"Sync status: {status.state.name} {status.detail}")
         self.status = status
         self.status_changed.emit(status)

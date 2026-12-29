@@ -132,3 +132,38 @@ def test_windows_paths_in_attributes():
     assert r"C:\Users\x" in body('[quote,"C:\\Users\\x"]\nText')
     # Not valid in any way, but it must not make the page unusable
     assert "Text" in body('[quote,"C:\\Users \\" x"]\nText')
+
+
+# Only the last one cannot be read in any way
+@pytest.mark.parametrize("text", [" ", ",", 'quote,"C:\\Users\0"'])
+def test_attributes_that_cannot_be_read_leave_nothing_behind(text):
+    attributes = {"style": "quote"}
+    safeasciidoc._asciidoc.parse_attributes(text, attributes)
+    assert attributes == {"style": "quote", "0": text}
+
+
+def test_empty_brackets_do_not_break_a_page():
+    page = converter.text_2_html("[,]\nText link:a.adoc[ ] image:b.png[ ] link:c.adoc[,] *end*")
+    assert '<a href="a.adoc">' in page
+    assert '<img src="b.png"' in page
+    assert "<strong>end</strong>" in page
+
+
+def test_language_is_not_used_as_a_path(monkeypatch):
+    monkeypatch.setattr(shutil, "which", lambda name: name)
+    monkeypatch.setattr(safeasciidoc, "_run", lambda *a: pytest.fail("started a program"))
+    page = safeasciidoc._highlight("a < b", {"language": "../../etc/passwd"})
+    assert page == "<pre><tt>a &lt; b</tt></pre>"
+
+
+def test_failed_conversion_of_a_cell_shows_its_text(monkeypatch):
+    monkeypatch.setattr(safeasciidoc, "_run", lambda *a: None)
+    page = converter.text_2_html("|===\na|*x* <script>1</script>\n|===")
+    assert "*x* &lt;script&gt;1&lt;/script&gt;" in page
+
+
+def test_broken_request_for_a_cell_is_an_error():
+    command = [sys.executable, "-m", "vaultnotebook.safeasciidoc"]
+    assert safeasciidoc._run(command, "{broken") is None
+    request = '{"text": "*x*", "attributes": {}}'
+    assert "<strong>x</strong>" in safeasciidoc._run(command, request)

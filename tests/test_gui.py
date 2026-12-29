@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+import os
 import threading
 
 import pytest
@@ -888,3 +889,96 @@ def test_start_page_cannot_be_renamed(window, monkeypatch):
     window.actions_for_page.rename_page()
     window.actions_for_page.delete_page()
     assert len(messages) == 2
+
+
+def test_pdf_export_leaves_no_connections(window, tmp_path, monkeypatch):
+    targets = [tmp_path / "1.pdf", tmp_path / "2.pdf"]
+    names = iter(targets)
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a: (str(next(names)), ""))
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a: pytest.fail(a[-1]))
+    page = window.pages.web_page
+    signals = ("pdfPrintingFinished(QString,bool)", "loadStarted()")
+
+    def connections():
+        return [page.receivers(QtCore.SIGNAL(signal)) for signal in signals]
+
+    before = connections()
+    window.pages.export_pdf()
+    assert connections() == before
+    # Loading a page after an export is no failed export
+    window.pages.load_page("sub/a.adoc")
+    assert wait_until(lambda: heading(window) == "PageA")
+    window.pages.export_pdf()
+    assert connections() == before
+    assert all(target.read_bytes().startswith(b"%PDF") for target in targets)
+
+
+def copy_functions(window, source, monkeypatch):
+    """Dropping an image and uploading a file."""
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getOpenFileName", lambda *a: (str(source), ""))
+    editor = window.edit_page_window
+    return [lambda: editor.on_images_dropped([str(source)]), editor.on_upload]
+
+
+def test_the_file_in_the_question_is_copied(window, tmp_path, monkeypatch):
+    shown, other = tmp_path / "shown.txt", tmp_path / "other.txt"
+    shown.write_text("shown")
+    other.write_text("other")
+    link, target = tmp_path / "pic.png", tmp_path / "vault/pic.png"
+
+    def change_link(*_):
+        link.unlink()
+        link.symlink_to(other)
+        return QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(QMessageBox, "question", change_link)
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a: (str(target), ""))
+    window.on_click_edit_page()
+    for copy in copy_functions(window, link, monkeypatch):
+        link.unlink(missing_ok=True)
+        link.symlink_to(shown)
+        copy()
+        assert target.read_text() == "shown"
+        target.unlink()
+
+
+@pytest.mark.parametrize("kind", ["missing", "folder", "broken link", "link to folder", "pipe"])
+def test_only_normal_files_are_copied(window, tmp_path, monkeypatch, kind):
+    source = tmp_path / "pic.png"
+    if kind == "folder":
+        source.mkdir()
+    elif kind == "broken link":
+        source.symlink_to(tmp_path / "gone")
+    elif kind == "link to folder":
+        source.symlink_to(tmp_path / "vault")
+    elif kind == "pipe":
+        if not hasattr(os, "mkfifo"):
+            pytest.skip("needs pipes")
+        os.mkfifo(source)
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: warnings.append(a[-1]))
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: pytest.fail("asked"))
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a: pytest.fail("asked"))
+    window.on_click_edit_page()
+    for copy in copy_functions(window, source, monkeypatch):
+        copy()
+        assert "pic.png" in warnings.pop()
+    assert "image:" not in window.edit_page_window.text_field.toPlainText()
+
+
+def test_image_that_is_already_in_the_project(window, tmp_path, monkeypatch):
+    """It is not copied, but it gets into the history if it is not there yet."""
+    image = tmp_path / "vault/pic.png"
+    image.write_text("x")
+    link = tmp_path / "vault/link.png"
+    link.symlink_to(image)
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a: (str(image), ""))
+    window.on_click_edit_page()
+    repo = window.git.repo.repo
+    for source in (image, link):
+        window.edit_page_window.on_images_dropped([str(source)])
+        assert image.read_text() == "x"
+        assert repo.head.commit.summary == "Add file pic.png"
+    # The second time there was nothing new, so there is no second commit
+    assert len(list(repo.iter_commits())) == 2

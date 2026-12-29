@@ -4,6 +4,7 @@
 """Renaming, moving and deleting pages."""
 
 import re
+import threading
 import urllib.parse
 
 import pytest
@@ -250,3 +251,43 @@ def test_linked_pages_outside_of_the_project_are_not_changed(project, tmp_path):
 def test_quote_keeps_normal_names_readable():
     assert links.quote_target("../a_b/Küche-2.adoc") == "../a_b/Küche-2.adoc"
     assert urllib.parse.unquote(links.quote_target("a b_.adoc")) == "a b_.adoc"
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_no_sync_comes_in_between(note, project, fails):
+    """The lock is held from reading the pages until the commit, and always released."""
+    # The first sync takes the lock as well, so wait for it and for another one
+    done = []
+    note.status_changed.connect(done.append)
+    note.sync()
+    assert wait_until(lambda: len(done) == 2)
+    busy = []
+
+    def is_locked():
+        # From another thread, like the sync. The same thread may take the lock again
+        def try_lock():
+            free = note.local.lock.acquire(blocking=False)
+            if free:
+                note.local.lock.release()
+            busy.append(not free)
+
+        thread = threading.Thread(target=try_lock)
+        thread.start()
+        thread.join()
+        return busy[-1]
+
+    def prepare(files):
+        assert is_locked()
+        assert threading.current_thread() is threading.main_thread()
+        if fails:
+            raise ValueError("no")
+        return rename(project, "yard.adoc")(files)
+
+    if fails:
+        with pytest.raises(ValueError, match="no"):
+            note.change_files(prepare, "Rename")
+    else:
+        note.change_files(prepare, "Rename")
+    assert busy == [True]
+    # The push after the commit may still be running
+    assert wait_until(lambda: not is_locked(), 2000)

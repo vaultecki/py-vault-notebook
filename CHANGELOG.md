@@ -1,5 +1,15 @@
 # Changelog - VaultNotebook
 
+## Unreleased
+
+### Fixed
+- Brackets that contain only a space or a comma, for example `link:page.adoc[ ]`, made the whole page
+  unusable
+- The warning *Changes not committed* could be replaced by a late message of an older sync
+- If a symbolic link was changed while the editor asked about it, another file than the shown one
+  could be copied
+- Dropped folders and missing files are refused before the editor asks where to save them
+
 ## Version 0.5.0 - 2026-12-29
 
 ### Added

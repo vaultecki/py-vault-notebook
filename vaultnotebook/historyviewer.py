@@ -312,6 +312,7 @@ class QuickCompareDialog(QtWidgets.QDialog):
             self.file_path,
             last_commit["full_hash"],
             None,  # Compare with working tree
+            last_commit["path"],
         )
 
         header = (

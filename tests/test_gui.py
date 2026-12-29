@@ -4,6 +4,7 @@
 import json
 import os
 import threading
+import urllib.parse
 
 import pytest
 from conftest import config_folder, make_vault, wait_until, write_config
@@ -16,6 +17,7 @@ from vaultnotebook import (
     main,
     newfiledialog,
     notegit,
+    pagecontroller,
     safeasciidoc,
 )
 
@@ -257,18 +259,91 @@ def test_pdf_export(window, tmp_path, monkeypatch):
     assert str(target) in window.statusBar().currentMessage()
 
 
-@pytest.mark.parametrize("problem", ["folder", "page changes"])
+@pytest.mark.parametrize("problem", ["folder", "page changes", "crash", "timeout", "no data"])
 def test_failed_pdf_export_is_reported(window, tmp_path, monkeypatch, problem):
     target = tmp_path / ("missing/out.pdf" if problem == "folder" else "out.pdf")
+    if problem != "folder":
+        target.write_text("old")
     errors = []
     monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a: (str(target), ""))
     monkeypatch.setattr(QMessageBox, "critical", lambda *a: errors.append(a[-1]))
-    if problem == "page changes":
-        page = window.pages.web_page
-        monkeypatch.setattr(page, "printToPdf", lambda path: window.pages.load_page("sub/a.adoc"))
+    page = window.pages.web_page
+    status = QtWebEngineCore.QWebEnginePage.RenderProcessTerminationStatus
+    actions = {
+        "page changes": lambda _: page.setHtml("new"),
+        # Two signals at once, only the first one counts
+        "crash": lambda callback: [
+            page.renderProcessTerminated.emit(status.CrashedTerminationStatus, 1),
+            callback(QtCore.QByteArray(b"%PDF late")),
+        ],
+        "timeout": lambda _: None,
+        "no data": lambda callback: callback(QtCore.QByteArray()),
+    }
+    if problem in actions:
+        monkeypatch.setattr(page, "printToPdf", actions[problem])
+        monkeypatch.setattr(pagecontroller, "PRINT_TIMEOUT_MS", 200)
     window.pages.export_pdf()
     assert str(target) in errors[0]
-    assert not target.exists()
+    if problem == "folder":
+        assert not target.exists()
+    else:
+        assert target.read_text() == "old"
+
+
+def test_pdf_export_cannot_be_interrupted(window, tmp_path, monkeypatch):
+    """Qt would not create any PDF file after that."""
+    target = tmp_path / "out.pdf"
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a: (str(target), ""))
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a: pytest.fail(a[-1]))
+    page = window.pages.web_page
+    print_to_pdf = page.printToPdf
+
+    def disturb(callback):
+        print_to_pdf(callback)
+        dialog = QtWidgets.QApplication.activeModalWidget()
+        QtTest.QTest.keyClick(dialog, QtCore.Qt.Key.Key_Escape)
+        dialog.close()
+        assert dialog.isVisible()
+        window.pages.load_page("sub/a.adoc")
+
+    monkeypatch.setattr(page, "printToPdf", disturb)
+    window.pages.export_pdf()
+    assert target.read_bytes().startswith(b"%PDF")
+    # The other page comes after the export
+    assert wait_until(lambda: heading(window) == "PageA")
+    target.unlink()
+    monkeypatch.setattr(page, "printToPdf", print_to_pdf)
+    window.pages.export_pdf()
+    assert target.read_bytes().startswith(b"%PDF")
+
+
+def test_pdf_export_waits_for_the_page(window, tmp_path, monkeypatch):
+    suggested = []
+    target = tmp_path / "out.pdf"
+    monkeypatch.setattr(
+        QtWidgets.QFileDialog,
+        "getSaveFileName",
+        lambda *a: suggested.append(a[2]) or (str(target), ""),
+    )
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a: pytest.fail(a[-1]))
+    page = window.pages.web_page
+    printed = []
+    print_to_pdf = page.printToPdf
+    monkeypatch.setattr(
+        page, "printToPdf", lambda f: printed.append(page.url().fileName()) or print_to_pdf(f)
+    )
+    window.pages.load_page("sub/a.adoc")
+    window.pages.export_pdf()
+    assert printed == ["a.adoc"]
+    assert target.read_bytes().startswith(b"%PDF")
+    # A generated page has no name, and the folder of the last export may be gone
+    window.projects.data["export_dir"] = str(tmp_path / "gone")
+    window.pages.show_graph()
+    assert wait_until(lambda: not page.url().fileName())
+    window.pages.show_graph()  # Still loading
+    window.pages.export_pdf()
+    assert suggested[1].endswith("_vault.pdf")
+    assert "gone" not in suggested[1]
 
 
 @pytest.mark.parametrize("action", ["close", "load", "discard"])
@@ -897,7 +972,7 @@ def test_pdf_export_leaves_no_connections(window, tmp_path, monkeypatch):
     monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a: (str(next(names)), ""))
     monkeypatch.setattr(QMessageBox, "critical", lambda *a: pytest.fail(a[-1]))
     page = window.pages.web_page
-    signals = ("pdfPrintingFinished(QString,bool)", "loadStarted()")
+    signals = ("loadStarted()", "renderProcessTerminated(RenderProcessTerminationStatus,int)")
 
     def connections():
         return [page.receivers(QtCore.SIGNAL(signal)) for signal in signals]
@@ -982,3 +1057,37 @@ def test_image_that_is_already_in_the_project(window, tmp_path, monkeypatch):
         assert repo.head.commit.summary == "Add file pic.png"
     # The second time there was nothing new, so there is no second commit
     assert len(list(repo.iter_commits())) == 2
+
+
+def test_page_in_an_old_encoding_becomes_utf8(window, tmp_path, monkeypatch):
+    page = tmp_path / "vault/old.adoc"
+    page.write_bytes("== Größe\n".encode("latin-1"))
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: pytest.fail("asked"))
+    editor = window.edit_page_window
+    editor.load_document(window.projects.current, "vault", "old.adoc", [])
+    assert editor.text_field.toPlainText() == "== Größe\n"
+    editor.text_field.setPlainText("== Größe 2\n")
+    editor.on_save_changes()
+    editor.finish_saving()
+    assert page.read_bytes() == "== Größe 2\n".encode()
+
+
+@pytest.mark.parametrize("character", ["x", "ü", "<"])
+def test_longest_html_file_that_qt_can_show(window, tmp_path, monkeypatch, character):
+    """The limit counts the encoded characters, so it is not the same as the file size."""
+    opened = []
+    monkeypatch.setattr(window.pages, "on_external_url", opened.append)
+    start = f'<meta http-equiv="Content-Security-Policy" content="{pagecontroller.FILE_POLICY}">\n'
+    text = "<h1>Long</h1><!--{}-->"
+    size = len(urllib.parse.quote(character, safe=""))
+    room = pagecontroller.MAX_CONTENT_LENGTH - len(
+        urllib.parse.quote_from_bytes((start + text.format("")).encode())
+    )
+    page = tmp_path / "vault/long.html"
+    page.write_text(text.format(character * (room // size)), encoding="utf-8")
+    window.pages.load_page("long.html")
+    assert wait_until(lambda: heading(window) == "Long")
+    assert not opened
+    page.write_text(text.format(character * (room // size + 1)), encoding="utf-8")
+    window.pages.load_page("long.html")
+    assert [url.fileName() for url in opened] == ["long.html"]

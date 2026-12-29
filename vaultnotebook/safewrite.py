@@ -11,11 +11,21 @@ import uuid
 
 
 def write_text(path: pathlib.Path, text: str) -> None:
-    """Replace the content of a text file in one step.
+    """Replace the content of a text file in one step, see write_bytes().
 
-    After a crash or power failure there is either the old or the new file. Lines end the
-    same way on all systems. Otherwise a page edited on Windows and Linux would change
-    completely every time.
+    Lines end the same way on all systems. Otherwise a page edited on Windows and Linux
+    would change completely every time.
+
+    Raises:
+        OSError: If writing fails. The old file is unchanged then
+    """
+    write_bytes(path, text.encode())
+
+
+def write_bytes(path: pathlib.Path, content: bytes) -> None:
+    """Replace the content of a file in one step.
+
+    After a crash or power failure there is either the old or the new file.
 
     Raises:
         OSError: If writing fails. The old file is unchanged then
@@ -29,8 +39,8 @@ def write_text(path: pathlib.Path, text: str) -> None:
 
     temporary = path.with_name(f".{uuid.uuid4().hex}.tmp")
     try:
-        with temporary.open("x", encoding="utf-8", newline="\n") as file:
-            file.write(text)
+        with temporary.open("xb") as file:
+            file.write(content)
             file.flush()
             os.fsync(file.fileno())
         if exists:

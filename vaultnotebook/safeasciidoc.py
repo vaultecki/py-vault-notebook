@@ -34,6 +34,12 @@ RESOURCES = pathlib.Path(_asciidoc.CONF_DIR).resolve()
 FILTER_TIMEOUT_SECONDS = 10
 # Attributes a table cell in AsciiDoc format takes over from the document
 CELL_ATTRIBUTES = ("blockname", "icons", "iconsdir", "imagesdir", "lang")
+# What the programs below may know about the environment, nothing else. It can contain
+# passwords, for example
+ENVIRONMENT = (
+    *("HOME", "LANG", "LC_ALL", "LC_CTYPE", "LD_LIBRARY_PATH", "PATH", "TMPDIR"),
+    *("SYSTEMROOT", "TEMP", "TMP", "USERPROFILE"),  # Windows
+)
 
 
 def _evaluate(expression: str) -> Any:  # noqa: ANN401 - like eval()
@@ -113,18 +119,21 @@ def _filter_lines(command: str, lines: list[str], attrs: dict[str, Any] | None =
     if command.strip() == "unwraplatex.py":
         return re.sub(r"(?s)\A(?:\\\[\s*)?(.*?)(?:\\\])?\Z", r"\1", text.rstrip()).split("\n")
     logger.warning("Blocked a filter in a page")
+    # Most blocks are escaped already, so replacing & as well would show "&lt;" to the user
     return [line.replace("<", "&lt;") for line in lines]
 
 
 def _run(command: list[str], text: str) -> str | None:
     """Run a program without a shell. Returns None if it fails."""
+    environment = {name: os.environ[name] for name in ENVIRONMENT if name in os.environ}
+    environment["PYTHONPATH"] = os.pathsep.join(p for p in sys.path if p)
     try:
         result = subprocess.run(  # noqa: S603 - fixed programs, no shell
             command,
             input=text.encode(),
             capture_output=True,
             timeout=FILTER_TIMEOUT_SECONDS,
-            env={**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)},
+            env=environment,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             check=False,
         )

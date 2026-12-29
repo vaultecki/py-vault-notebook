@@ -27,7 +27,8 @@ FILE_POLICY = (
     "img-src file: data: https: http:; media-src file: https: http:; "
     "font-src file: data: https: http:; base-uri 'none'; form-action 'none'"
 )
-# Qt cannot show longer pages, measured as a URL
+# Qt cannot show longer pages. It counts them as a URL, in which most characters that are
+# no letters take three, so this is about 1.2 MB of normal HTML
 MAX_CONTENT_LENGTH = 2_000_000
 
 # Files that run something when they are opened
@@ -605,11 +606,51 @@ class PageController(QtCore.QObject):
             export_parent_dir = str(pathlib.Path(pdf_file_path_str).parent)
             self.projects.data.update({"export_dir": export_parent_dir})
 
-            try:
-                self.web_engine_view.page().printToPdf(pdf_file_path_str)
+            exported = self._print(pdf_file_path_str)
+            if exported:
                 logger.info(f"Page exported to {pdf_file_path_str}")
-            except Exception as e:
-                logger.error(f"PDF export failed: {e}")
-                QtWidgets.QMessageBox.critical(self._window, "Error", f"PDF export failed:\n{e}")
+                self.message.emit(f"Saved {pdf_file_path_str}")
+            elif exported is False:
+                logger.error(f"PDF export to {pdf_file_path_str} failed")
+                QtWidgets.QMessageBox.critical(
+                    self._window,
+                    "Error",
+                    f"The page could not be saved as\n{pdf_file_path_str}\n\n"
+                    "Please check that the folder exists and that you can write to it.",
+                )
         else:
             logger.warning("PDF export cancelled")
+
+    def _print(self, path: str) -> bool | None:
+        """Save the shown page as PDF and wait for it.
+
+        The window is blocked meanwhile: Qt gives up without a message when the page
+        changes or the window is closed.
+
+        Args:
+            path: Where to save the file
+
+        Returns:
+            True if the file was saved, None if the user did not want to wait
+        """
+        result: list[bool] = []
+        dialog = QtWidgets.QProgressDialog("Saving the PDF file …", "Cancel", 0, 0, self._window)
+        dialog.setWindowTitle("Export")
+        dialog.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal)
+
+        def finish(success: bool) -> None:
+            result.append(success)
+            dialog.accept()
+
+        page = self.web_page
+        connections = [
+            page.pdfPrintingFinished.connect(lambda _path, success: finish(success)),
+            page.loadStarted.connect(lambda: finish(False)),
+            page.renderProcessTerminated.connect(lambda *_: finish(False)),
+        ]
+        QtCore.QTimer.singleShot(0, dialog, lambda: page.printToPdf(path))
+        dialog.exec()
+        for connection in connections:
+            QtCore.QObject.disconnect(connection)
+        dialog.deleteLater()
+        return result[0] if result else None

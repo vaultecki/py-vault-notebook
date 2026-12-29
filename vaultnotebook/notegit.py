@@ -380,12 +380,20 @@ class GitWorker(QtCore.QObject):
             results = {}
             for remote in remotes:
                 # An error with one remote does not stop the others
-                if repo.head.is_detached and not _merge_in_progress(repo):
-                    results[remote.name] = SyncStatus(
-                        SyncState.FAILED, "No branch is checked out in this project."
-                    )
-                else:
-                    results[remote.name] = action(repo, remote)
+                try:
+                    if not repo.head.is_detached or _merge_in_progress(repo):
+                        results[remote.name] = action(repo, remote)
+                        continue
+                except TypeError:
+                    # GitPython found no branch: somebody changed it during the sync
+                    if not repo.head.is_detached:
+                        raise
+                results[remote.name] = SyncStatus(
+                    SyncState.FAILED,
+                    "No branch is checked out in this project. Your changes are saved here, "
+                    "but not synced. Please check out a branch with git, for example with\n"
+                    "git switch main",
+                )
             self._results = results
             self.status_changed.emit(self._summary(repo))
         except SyncAborted:

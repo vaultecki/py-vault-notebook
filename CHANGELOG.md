@@ -1,13 +1,13 @@
 # Changelog - VaultNotebook
 
-## Unreleased
+## Version 0.5.0 - 2026-12-29
 
 ### Added
 - Pages can be renamed, moved and deleted. The links in all other pages are adapted, together in
   one version. The versions from before stay visible in the history of the page
 - *Pages that link here* lists the backlinks of a page
 - *Enter* in the search box searches all pages
-- Shortcuts: *Ctrl+E* edits the page, *Ctrl+F* goes to the search box, *Alt+Left* goes back and
+- Shortcuts: *Ctrl+E* edits the page, *Ctrl+F* goes to the search box, *Backspace* goes back and
   *F1* opens the manual
 
 ### Changed

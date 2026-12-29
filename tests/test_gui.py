@@ -501,7 +501,7 @@ def test_menu_opens_dialogs(window, monkeypatch):
     dialogs = QtWidgets.QFileDialog
     monkeypatch.setattr(dialogs, "getSaveFileName", lambda *a: opened.append("pdf"))
     monkeypatch.setattr(dialogs, "getExistingDirectory", lambda *a: opened.append("project"))
-    for text in ("Git settings …", "Export as PDF …", "Add / New Project …"):
+    for text in ("Git settings …", "Export page as PDF …", "Add / New Project …"):
         menu_action(window, text).trigger()
     assert opened == ["git", "pdf", "project"]
 
@@ -793,3 +793,87 @@ def test_programs_are_not_opened(window, tmp_path, monkeypatch, name):
     (tmp_path / "vault" / name).write_text("x")
     window.pages.load_page(name)
     assert name in warnings[0]
+
+
+def answer(monkeypatch, text):
+    """Press a button in every message box. Returns the texts of the boxes."""
+    shown = []
+
+    def click_button(box):
+        shown.append(box.informativeText())
+        next(b for b in box.buttons() if b.text().replace("&", "") == text).click()
+
+    monkeypatch.setattr(QMessageBox, "exec", click_button)
+    return shown
+
+
+def test_backlinks_are_shown(window):
+    window.pages.load_page("sub/a.adoc")
+    assert wait_until(lambda: heading(window) == "PageA")
+    menu_action(window, "Pages that link here").trigger()
+    assert wait_until(lambda: heading(window) == "Pages that link here")
+    click(window, "index.asciidoc")
+    assert wait_until(lambda: heading(window) == "Index")
+
+
+def test_rename_page(window, tmp_path, monkeypatch):
+    inputs = ["sub/b.adoc", "New folder/Ä"]
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: warnings.append(a[-1]))
+
+    def enter(dialog):
+        dialog.setTextValue(inputs.pop(0))
+        return QtWidgets.QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(QtWidgets.QInputDialog, "exec", enter)
+    window.projects.current["last_ascii_file"] = "sub/a.adoc"
+    window.pages.load_page("sub/a.adoc")
+    assert wait_until(lambda: heading(window) == "PageA")
+    menu_action(window, "Rename or move page …").trigger()
+    assert warnings == ["There is already a file sub/b.adoc."]
+    assert wait_until(lambda: "Ä.adoc" in window.pages.breadcrumb.text())
+    assert window.statusBar().currentMessage() == (
+        "Renamed to New folder/Ä.adoc, links adapted in 1 other page"
+    )
+    assert window.projects.current["last_ascii_file"] == "New folder/Ä.adoc"
+    click(window, "B")
+    assert wait_until(lambda: heading(window) == "PageB")
+    window.pages.load_page()
+    assert wait_until(lambda: heading(window) == "Index")
+    click(window, "A")
+    assert wait_until(lambda: heading(window) == "PageA")
+
+
+def test_delete_page(window, tmp_path, monkeypatch):
+    page = tmp_path / "vault/sub/a.adoc"
+    window.pages.load_page("sub/a.adoc")
+    assert wait_until(lambda: heading(window) == "PageA")
+    shown = answer(monkeypatch, "Cancel")
+    menu_action(window, "Delete page …").trigger()
+    assert page.exists()
+    assert "index.asciidoc" in shown[0]
+
+    answer(monkeypatch, "Delete")
+    menu_action(window, "Delete page …").trigger()
+    assert not page.exists()
+    assert wait_until(lambda: heading(window) == "Index")
+    assert "link:" not in (tmp_path / "vault/index.asciidoc").read_text()
+
+    # The old page is still in the history of the viewer
+    window.pages.go_back()
+    assert wait_until(lambda: heading(window) == "PageA")
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: warnings.append(a[-1]))
+    assert wait_until(lambda: window.pages.current_file_name == "sub/a.adoc")
+    window.on_click_edit_page()
+    window.actions_for_page.rename_page()
+    assert len(warnings) == 2
+    assert not window.edit_page_window.isVisible()
+
+
+def test_start_page_cannot_be_renamed(window, monkeypatch):
+    messages = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: messages.append(a[-1]))
+    window.actions_for_page.rename_page()
+    window.actions_for_page.delete_page()
+    assert len(messages) == 2

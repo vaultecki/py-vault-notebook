@@ -39,6 +39,30 @@ link:projects/garden.adoc[Garden]
 Missing folders are created as well. Page names have to end in `.adoc` or
 `.asciidoc`.
 
+[[organizing]]
+== Renaming, moving and deleting pages
+
+These entries of the *Menu* are about the page that is shown:
+
+Pages that link here::
+Shows all pages with a link to it.
+
+Rename or move page::
+Enter the new path in the project, for example `projects/garden.adoc`. Folders are
+created if necessary. A path with `/` at the end, for example `archive/`, moves the page
+there with its old name. All links to the page and in the page are adapted, so they
+still work.
+
+Delete page::
+If other pages link to it, they are listed first, and you can turn these links into normal
+text.
+
+Each of these is recorded as one version. After renaming, the older versions of the page
+are still in its history. A deleted page can be brought back with git.
+
+The start page cannot be renamed, moved or deleted. Links in comments and in code blocks
+are not changed.
+
 [[writing]]
 == Writing
 
@@ -131,7 +155,10 @@ The *Menu* contains everything else:
 [cols="1,3",options="header"]
 |===
 |Entry |Function
-|Export as PDF |Save the current page as PDF
+|Pages that link here |Show all pages with a link to this one
+|Rename or move page |See <<organizing>>, also with *F2*
+|Delete page |See <<organizing>>
+|Export page as PDF |Save the current page as PDF
 |Graph of all pages |Show all pages and their links as a graph
 |Maintenance |List files that no page links to, and links to missing files
 |Commits |Show the last 50 changes of the whole project

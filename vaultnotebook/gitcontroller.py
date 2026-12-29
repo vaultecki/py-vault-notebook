@@ -9,6 +9,7 @@ from collections.abc import Callable
 from PySide6 import QtCore, QtWidgets
 
 from vaultnotebook import commitbrowser, gitconfig, historyviewer, notegit
+from vaultnotebook.pagechanges import Change
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,14 @@ class GitController(QtCore.QObject):
         """
         if self.repo:
             self._report_commit(self.repo.update_file(file_name))
+
+    def change_files(self, prepare: Callable[[list[str]], Change], message: str) -> Change:
+        """Change several files and commit them together, see NoteGit.change_files()."""
+        if not self.repo:
+            raise ValueError("No repository loaded")
+        change, committed = self.repo.change_files(prepare, message)
+        self._report_commit(committed)
+        return change
 
     def _report_commit(self, committed: bool) -> None:
         """Warn when a saved change did not become a version.

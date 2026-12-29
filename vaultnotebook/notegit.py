@@ -30,6 +30,8 @@ from collections.abc import Callable
 import git
 from PySide6 import QtCore
 
+from vaultnotebook.pagechanges import Change
+
 logger = logging.getLogger(__name__)
 
 # How long closing a project waits for a running sync
@@ -210,26 +212,43 @@ class LocalChanges:
         Returns:
             False if that is not possible right now
         """
+        return self.commit_files(repo, [file_name], message)
+
+    def commit_files(self, repo: git.Repo, file_names: list[str], message: str) -> bool:
+        """Commit several files together, and nothing else that is staged.
+
+        If this fails, commit_all() tries again, but with one commit for each file.
+
+        Returns:
+            False if that is not possible right now
+        """
+        names = ", ".join(file_names)
         with self.lock:
-            self._failed[file_name] = message
+            self._failed.update(dict.fromkeys(file_names, message))
             if _merge_in_progress(repo):
-                logger.warning(f"Unfinished merge, {file_name} is not committed")
+                logger.warning(f"Unfinished merge, {names} not committed")
                 return False
             try:
                 env = _commit_environment(repo)
-                exists = (pathlib.Path(repo.working_dir) / file_name).exists()
-                if exists and not repo.git.ls_files("--", file_name, env=env):
-                    # Only announces the file. If the commit fails, it counts as a normal
-                    # change and not as a staged one, so the next sync tries it again
-                    repo.git.add("--intent-to-add", "--force", "--", file_name, env=env)
-                if repo.git.status("--porcelain", "--", file_name, env=env):
+                known = []
+                for file_name in file_names:
+                    tracked = repo.git.ls_files("--", file_name, env=env)
+                    exists = (pathlib.Path(repo.working_dir) / file_name).exists()
+                    if exists and not tracked:
+                        # Only announces the file. If the commit fails, it counts as a normal
+                        # change and not as a staged one, so the next sync tries it again
+                        repo.git.add("--intent-to-add", "--force", "--", file_name, env=env)
+                    if exists or tracked:
+                        known.append(file_name)
+                if known and repo.git.status("--porcelain", "--", *known, env=env):
                     options = ("--only", "--no-gpg-sign", "--quiet", "-m", message)
-                    repo.git.commit(*options, "--", file_name, env=env)
+                    repo.git.commit(*options, "--", *known, env=env)
             except Exception as e:
-                logger.error(f"Error committing {file_name}: {e}")
+                logger.error(f"Error committing {names}: {e}")
                 self._last_error = str(e)
                 return False
-            del self._failed[file_name]
+            for file_name in file_names:
+                del self._failed[file_name]
             return True
 
     def commit_all(self, repo: git.Repo) -> None:
@@ -658,19 +677,24 @@ class NoteGit(QtCore.QObject):
             return False
 
     def get_file_history(self, file_path: str, max_count: int = 100) -> list[dict[str, str]]:
-        """List the commits that changed a file, newest first.
+        """List the commits that changed a file, newest first, also under its older names.
 
         Args:
             file_path: Relative path of the file
             max_count: Maximum number of commits to retrieve
 
         Returns:
-            Dicts with hash, full_hash, date, author and message
+            Dicts with hash, full_hash, date, author, message and path, the name at that time
         """
         try:
             log = self.repo.git.log(
-                "--pretty=format:%h%x1f%H%x1f%ad%x1f%an%x1f%s",
+                "--pretty=format:%x1e%h%x1f%H%x1f%ad%x1f%an%x1f%s%x1f",
                 "--date=format:%Y-%m-%d %H:%M",
+                "--follow",
+                # Adapting its links can change most of a short page that was moved
+                "-M10%",
+                "--name-only",
+                "-z",
                 f"-n{max_count}",
                 "--",
                 file_path,
@@ -678,10 +702,13 @@ class NoteGit(QtCore.QObject):
         except Exception as e:
             logger.error(f"Error reading history of {file_path}: {e}")
             return []
-        keys = ("hash", "full_hash", "date", "author", "message")
-        return [
-            dict(zip(keys, line.split("\x1f", 4), strict=True)) for line in log.split("\n") if line
-        ]
+        keys = ("hash", "full_hash", "date", "author", "message", "path")
+        result = []
+        for entry in log.split("\x1e")[1:]:
+            commit = dict(zip(keys, entry.split("\x1f", 5), strict=True))
+            commit["path"] = commit["path"].strip("\0\n") or file_path
+            result.append(commit)
+        return result
 
     def get_file_at_commit(self, file_path: str, commit_hash: str) -> str | None:
         """Return the file content at a commit, or None if not available."""
@@ -691,10 +718,22 @@ class NoteGit(QtCore.QObject):
             logger.error(f"Error reading {file_path} at {commit_hash}: {e}")
             return None
 
-    def get_file_diff(self, file_path: str, old_commit: str, new_commit: str | None) -> str:
-        """Diff a file between two commits, or against the working tree (None)."""
+    def get_file_diff(
+        self, file_path: str, old_commit: str, new_commit: str | None, old_path: str | None = None
+    ) -> str:
+        """Diff a file between two commits, or against the working tree (None).
+
+        Args:
+            file_path: Relative path of the file
+            old_commit: Older version
+            new_commit: Newer version
+            old_path: Path in the older version if the file was renamed
+        """
         commits = [old_commit] if new_commit is None else [old_commit, new_commit]
         try:
+            if new_commit and old_path and old_path != file_path:
+                versions = (f"{old_commit}:{old_path}", f"{new_commit}:{file_path}")
+                return str(self.repo.git.diff(*versions))
             return str(self.repo.git.diff(*commits, "--", file_path))
         except Exception as e:
             logger.error(f"Error diffing {file_path}: {e}")
@@ -759,7 +798,42 @@ class NoteGit(QtCore.QObject):
     def _commit(self, file_name: str, message: str) -> bool:
         """Commit a file and push it in the background."""
         logger.info(message)
-        if self.local.commit(self.repo, file_name, message):
+        return self._announce(self.local.commit(self.repo, file_name, message))
+
+    def change_files(
+        self, prepare: Callable[[list[str]], Change], message: str
+    ) -> tuple[Change, bool]:
+        """Change several files at once and commit them together. No sync comes in between.
+
+        Args:
+            prepare: Gets the files of the project and returns what to change
+            message: Commit message
+
+        Returns:
+            What was changed, and False if the commit failed. The status then has the reason
+
+        Raises:
+            ValueError: If this is not possible right now, with an explanation
+            OSError: If a file could not be changed. Nothing is changed then
+        """
+        logger.info(message)
+        with self.local.lock:
+            if _merge_in_progress(self.repo):
+                raise ValueError("A merge or rebase is not finished. Please finish it with git.")
+            change = prepare(self.list_all_files())
+            staged = sorted(set(_staged_files(self.repo)) & set(change.files))
+            if staged:
+                raise ValueError(
+                    "These files were staged with git outside of the app. Please commit them "
+                    "first:\n" + "\n".join(staged)
+                )
+            change.apply(pathlib.Path(self.project_path))
+            committed = self.local.commit_files(self.repo, change.files, message)
+        return change, self._announce(committed)
+
+    def _announce(self, committed: bool) -> bool:
+        """Push a new commit in the background, or show why there is none."""
+        if committed:
             if self.repo.remotes:
                 self._set_status(SyncStatus(SyncState.PENDING))
             self.push()

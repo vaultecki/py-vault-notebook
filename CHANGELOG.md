@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- Pages can be renamed, moved and deleted. The links in all other pages are adapted, together in
+  one version. The versions from before stay visible in the history of the page
+- *Pages that link here* lists the backlinks of a page
 - *Enter* in the search box searches all pages
 - Shortcuts: *Ctrl+E* edits the page, *Ctrl+F* goes to the search box, *Alt+Left* goes back and
   *F1* opens the manual
@@ -17,6 +20,9 @@
 
 ### Fixed
 - A failed PDF export was not reported
+- The graph and the maintenance page did not know images that are links, and looked for images in
+  the wrong folder if a page sets `imagesdir`
+- Editing a page that was deleted meanwhile opened an editor with an error message as its text
 - If no branch is checked out, the state of the sync explains what to do
 - Programs used to convert pages no longer see the whole environment, which can contain passwords
 

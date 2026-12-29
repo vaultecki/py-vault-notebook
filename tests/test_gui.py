@@ -514,6 +514,17 @@ def test_shortcuts(window):
     QtTest.QTest.keyClicks(line_edit, "PageC")
     QtTest.QTest.keyClick(line_edit, QtCore.Qt.Key.Key_Return)
     assert wait_until(lambda: "sub/c.adoc" in (js(window, "document.body.textContent") or ""))
+    # The search moved the focus to the results, so Backspace goes back
+    view = window.pages.web_engine_view
+    QtTest.QTest.keyClick(view.focusProxy() or view, QtCore.Qt.Key.Key_Backspace)
+    assert wait_until(lambda: heading(window) == "Index")
+    assert line_edit.text() == "pagec"
+    window.search.focus()
+    line_edit.end(False)
+    QtTest.QTest.keyClick(line_edit, QtCore.Qt.Key.Key_Backspace)
+    assert line_edit.text() == "page"
+    window.pages.load_page("sub/a.adoc")
+    assert wait_until(lambda: heading(window) == "PageA")
     QtTest.QTest.keyClick(window, QtCore.Qt.Key.Key_Left, QtCore.Qt.KeyboardModifier.AltModifier)
     assert wait_until(lambda: heading(window) == "Index")
     QtTest.QTest.keyClick(window, QtCore.Qt.Key.Key_F1)

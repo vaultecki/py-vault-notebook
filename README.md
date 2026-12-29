@@ -80,7 +80,7 @@ step. In the app, *Menu › Help* or `F1` opens it. This is the short version:
 
 | Button | Function |
 |---|---|
-| ← Back | Previous page, also `Alt+Left` |
+| ← Back | Previous page, also `Backspace` |
 | Search box | Finds text on the current page while you type. `Enter` or *Search* searches all pages |
 | Edit Page | Open the current page in the editor, also `Ctrl+E` |
 | Menu | Rename, move or delete the page, backlinks, PDF export, graph, maintenance page, commits, projects, git settings and help |

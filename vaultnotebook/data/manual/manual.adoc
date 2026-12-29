@@ -144,7 +144,7 @@ when you click the link. Programs and scripts are not opened.
 |Element |Function
 |Path above the page |Click the project or a folder to go there. A folder without
 an index page shows a list of its files
-|← Back |Go back to the previous page, also with *Alt+Left*
+|← Back |Go back to the previous page, also with *Backspace* or *Alt+Left*
 |Search box |Find text on the current page while you type. *Ctrl+F* goes there
 |Search |Search all pages, the best matches come first. *Enter* in the search box does the same
 |Edit Page |Open the current page in the editor, also with *Ctrl+E*

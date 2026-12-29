@@ -157,8 +157,11 @@ class Notebook(QtWidgets.QMainWindow):
 
         # Back button
         back_button = QtWidgets.QPushButton("← Back")
-        back_button.setToolTip("Go back to the previous page (Alt+Left)")
-        back_button.setShortcut(QtGui.QKeySequence("Alt+Left"))
+        back_button.setToolTip("Go back to the previous page (Backspace)")
+        for keys in ("Backspace", "Alt+Left"):
+            # In a text field, Backspace still deletes text
+            back_shortcut = QtGui.QShortcut(QtGui.QKeySequence(keys), self)
+            back_shortcut.activated.connect(self.pages.go_back)
         back_button.clicked.connect(self.pages.go_back)
         hbox.addWidget(back_button)
 

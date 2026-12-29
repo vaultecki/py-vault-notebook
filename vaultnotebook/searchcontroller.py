@@ -69,6 +69,8 @@ class SearchController(QtCore.QObject):
         try:
             result = search.search_files(search_text, self.git.list_files(), project_path)
             self.pages.show_asciidoc(result, project_path)
+            # The keys belong to the results now, for example Backspace to go back
+            self.pages.web_engine_view.setFocus()
         except Exception as e:
             logger.error(f"Search error: {e}")
             QtWidgets.QMessageBox.warning(self._window, "Error", f"Search failed:\n{e}")

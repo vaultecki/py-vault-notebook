@@ -85,6 +85,9 @@ step. In the app, *Menu › Help* or `F1` opens it. This is the short version:
 | Edit Page | Open the current page in the editor, also `Ctrl+E` |
 | Menu | Rename, move or delete the page, backlinks, PDF export, graph, maintenance page, commits, projects, git settings and help |
 
+More shortcuts: `Ctrl+F` goes to the search box, `F2` renames or moves the page and `F1`
+opens the manual.
+
 The path above the page is clickable. A folder opens its index page, or a list
 of its files if it has none.
 

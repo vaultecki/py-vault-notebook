@@ -17,6 +17,7 @@
     <ul>
       <li>Templates for meetings, projects, people and how-tos</li>
       <li>Version history of every page</li>
+      <li>Renaming and moving pages without broken links</li>
       <li>Sync between computers through any git server</li>
       <li>Search, and a graph of all pages</li>
       <li>PDF export</li>
@@ -41,6 +42,12 @@
   <url type="bugtracker">https://github.com/vaultecki/py-vault-notebook/issues</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.5.0" date="2026-12-29">
+      <url>https://github.com/vaultecki/py-vault-notebook/releases/tag/v0.5.0</url>
+      <description>
+        <p>Pages can be renamed, moved and deleted, backlinks, and a tidier toolbar.</p>
+      </description>
+    </release>
     <release version="0.4.2" date="2026-12-29" urgency="high">
       <url>https://github.com/vaultecki/py-vault-notebook/releases/tag/v0.4.2</url>
       <description>

@@ -1,6 +1,6 @@
 # Changelog - VaultNotebook
 
-## Unreleased
+## Version 0.5.0 - 2026-12-29
 
 ### Added
 - Pages can be renamed, moved and deleted. The links in all other pages are adapted, together in

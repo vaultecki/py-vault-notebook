@@ -468,7 +468,7 @@ class EditPage(QtWidgets.QWidget):
         self.file_list = file_list or []
 
         logger.info(f"Editing {file_name} from project {project_name}")
-        self.setWindowTitle(f"Notedit {file_name}")
+        self.setWindowTitle(f"{file_name} - VaultNotebook editor")
 
         self.load_content()
         logger.info("Edit window loaded document")

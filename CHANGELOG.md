@@ -2,7 +2,15 @@
 
 ## Unreleased
 
+### Added
+- *Enter* in the search box searches all pages
+- Shortcuts: *Ctrl+E* edits the page, *Ctrl+F* goes to the search box, *Alt+Left* goes back and
+  *F1* opens the manual
+
 ### Changed
+- The toolbar has one row now. *Edit Page*, *Back* and the search stand out, everything else is in
+  a menu with full names instead of symbols
+- All windows are called VaultNotebook
 - The PDF export shows when it is done. The window waits for it, so that closing it or changing
   the page no longer loses the file
 - Before the target of a symbolic link is copied into the project, the editor asks

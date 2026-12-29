@@ -6,7 +6,7 @@ import threading
 
 import pytest
 from conftest import make_vault, wait_until, write_config
-from PySide6 import QtCore, QtGui, QtWebEngineCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtTest, QtWebEngineCore, QtWidgets
 
 from vaultnotebook import (
     converter,
@@ -475,21 +475,58 @@ def test_broken_config_is_kept(window, isolated_home):
     assert json.loads((folder / "config.json").read_text()) == {}
 
 
-@pytest.mark.parametrize("label", ["🔎", "🔧", "📊", "Help", "Commits"])
-def test_buttons_are_connected(window, label):
-    window.search.search_box.setCurrentText("PageC")
-    buttons = window.centralWidget().findChildren(QtWidgets.QPushButton)
-    next(button for button in buttons if button.text() == label).click()
-    if label == "Commits":
-        assert window.git.commit_browser.isVisible()
-        return
-    expected = {
-        "🔎": "sub/c.adoc",
-        "🔧": "Orphaned files",
-        "📊": "index",
-        "Help": "VaultNotebook manual",
-    }[label]
-    assert wait_until(lambda: expected in (js(window, "document.body.textContent") or ""))
+MENU = {
+    "Maintenance": "Orphaned files",
+    "Graph of all pages": "index",
+    "Help": "VaultNotebook manual",
+}
+
+
+def menu_action(window, text):
+    menu = next(b.menu() for b in window.findChildren(QtWidgets.QPushButton) if b.menu())
+    return next(action for action in menu.actions() if action.text() == text)
+
+
+@pytest.mark.parametrize("label", MENU)
+def test_menu_shows_pages(window, label):
+    menu_action(window, label).trigger()
+    assert wait_until(lambda: MENU[label] in (js(window, "document.body.textContent") or ""))
+
+
+def test_menu_opens_dialogs(window, monkeypatch):
+    menu_action(window, "Commits").trigger()
+    assert window.git.commit_browser.isVisible()
+    opened = []
+    monkeypatch.setattr(gitconfig.GitConfigDialog, "exec", lambda self: opened.append("git"))
+    dialogs = QtWidgets.QFileDialog
+    monkeypatch.setattr(dialogs, "getSaveFileName", lambda *a: opened.append("pdf"))
+    monkeypatch.setattr(dialogs, "getExistingDirectory", lambda *a: opened.append("project"))
+    for text in ("Git settings …", "Export as PDF …", "Add / New Project …"):
+        menu_action(window, text).trigger()
+    assert opened == ["git", "pdf", "project"]
+
+
+def test_shortcuts(window):
+    window.activateWindow()
+    QtTest.QTest.keyClick(window, QtCore.Qt.Key.Key_F, QtCore.Qt.KeyboardModifier.ControlModifier)
+    line_edit = window.search.search_box.lineEdit()
+    assert wait_until(line_edit.hasFocus, 2000)
+    QtTest.QTest.keyClicks(line_edit, "PageC")
+    QtTest.QTest.keyClick(line_edit, QtCore.Qt.Key.Key_Return)
+    assert wait_until(lambda: "sub/c.adoc" in (js(window, "document.body.textContent") or ""))
+    QtTest.QTest.keyClick(window, QtCore.Qt.Key.Key_Left, QtCore.Qt.KeyboardModifier.AltModifier)
+    assert wait_until(lambda: heading(window) == "Index")
+    QtTest.QTest.keyClick(window, QtCore.Qt.Key.Key_F1)
+    assert wait_until(lambda: heading(window) == "VaultNotebook manual")
+    QtTest.QTest.keyClick(window, QtCore.Qt.Key.Key_E, QtCore.Qt.KeyboardModifier.ControlModifier)
+    # The button is shown pressed for a moment first
+    assert wait_until(window.edit_page_window.isVisible, 2000)
+
+
+def test_all_windows_use_the_same_name(window):
+    window.on_click_edit_page()
+    assert window.windowTitle() == "VaultNotebook"
+    assert window.edit_page_window.windowTitle() == "index.asciidoc - VaultNotebook editor"
 
 
 def test_search_result_opens_the_page(window):

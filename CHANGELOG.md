@@ -1,6 +1,6 @@
 # Changelog - VaultNotebook
 
-## Unreleased
+## Version 0.5.1 - 2026-12-29
 
 ### Changed
 - An error during the PDF export no longer damages an existing file with the same name
@@ -11,6 +11,7 @@
 - Wide tables and images were cut off in the PDF export, and the graph was empty
 - If the page changed during a PDF export, for example after *Cancel*, all later exports failed.
   The export cannot be cancelled any more
+- The version history could mix up its fields if a commit message contained control characters
 - The warning *Changes not committed* could be replaced by a late message of an older sync
 - If a symbolic link was changed while the editor asked about it, another file than the shown one
   could be copied

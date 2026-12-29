@@ -18,7 +18,7 @@ image::page.png["A page in VaultNotebook",width="640"]
 . Click *Edit Page*, change the text and press *Ctrl+S*.
 . Press *Esc* to close the editor.
 
-A project is a folder with its own pages, files and history. *Add / New Project*
+A project is a folder with its own pages, files and history. *Menu › Add / New Project*
 adds another one, and the list at the top left switches between them. You can
 also choose a folder that already contains notes or is a git repository.
 
@@ -120,12 +120,24 @@ when you click the link. Programs and scripts are not opened.
 |Element |Function
 |Path above the page |Click the project or a folder to go there. A folder without
 an index page shows a list of its files
-|Back |Go back to the previous page
-|Search box |Find text on the current page while you type
-|🔎 |Search all pages, the best matches come first
-|📊 |Show all pages and their links as a graph
-|🔧 |List files that no page links to, and links to missing files
-|Export |Save the current page as PDF
+|← Back |Go back to the previous page, also with *Alt+Left*
+|Search box |Find text on the current page while you type. *Ctrl+F* goes there
+|Search |Search all pages, the best matches come first. *Enter* in the search box does the same
+|Edit Page |Open the current page in the editor, also with *Ctrl+E*
+|===
+
+The *Menu* contains everything else:
+
+[cols="1,3",options="header"]
+|===
+|Entry |Function
+|Export as PDF |Save the current page as PDF
+|Graph of all pages |Show all pages and their links as a graph
+|Maintenance |List files that no page links to, and links to missing files
+|Commits |Show the last 50 changes of the whole project
+|Add / New Project |Add a folder as a project
+|Git settings |Server for syncing, and your name for the history, see <<sync>>
+|Help |This manual, also with *F1*
 |===
 
 The search over all pages gives more weight to file names, headings and bold text.
@@ -163,7 +175,7 @@ GitLab, your own server, or a folder on a network drive.
 
 . Create an empty repository on the server. Your notes are only private if the
   repository is private.
-. Click *⚙️* and enter your name and email under *User*. They are stored with
+. Click *Menu › Git settings* and enter your name and email under *User*. They are stored with
   every version.
 . Under *Remotes*, add a remote with the name `origin` and the address of the
   repository.
@@ -182,7 +194,7 @@ terminal without a question, it works in VaultNotebook.
 === Setting up another computer
 
 . Download the notes in a terminal: `git clone <address>`
-. In VaultNotebook, click *Add / New Project* and choose the downloaded folder.
+. In VaultNotebook, click *Menu › Add / New Project* and choose the downloaded folder.
 
 === How syncing works
 
@@ -277,7 +289,7 @@ of VaultNotebook>>. Files over 300 KB are only found by their name.
 
 A project disappeared from the list::
 If its folder is missing on start, for example because a drive is not connected,
-VaultNotebook removes it from the list. Add it again with *Add / New Project*.
+VaultNotebook removes it from the list. Add it again with *Menu › Add / New Project*.
 
 Saving reports an AsciiDoc error::
 The page could not be converted and was not saved. The text stays in the editor.

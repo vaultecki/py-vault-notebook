@@ -1,8 +1,19 @@
 # VaultNotebook Development Guide
 
-## Code Improvements Overview
+## Getting started
 
-This document describes the improvements made to the codebase.
+```bash
+python -m pip install --upgrade pip    # --group needs pip 25.1 or newer
+pip install -e . --group dev
+pytest                # tests
+ruff check .          # code style and likely bugs
+ruff format .         # formatting
+mypy                  # types
+```
+
+With `-e` the app runs from this folder, so changes take effect without
+installing again. The tests need no display and use neither your settings nor
+your notes. All checks also run on GitHub for every pull request.
 
 ## Major Changes
 
@@ -133,36 +144,28 @@ def load_document(
 
 ## Code Organization
 
-### File Structure
-```
-.
-├── pyproject.toml       # Dependencies, settings for ruff, mypy and pytest
-├── tests/               # Test suite
-└── vaultnotebook/
-    ├── main.py          # Main window and start of the application
-    ├── projects.py      # Projects and settings
-    ├── pagecontroller.py    # Showing pages, links, breadcrumb, PDF export
-    ├── searchcontroller.py  # Search box
-    ├── gitcontroller.py # Opening the repository, sync state, git dialogs
-    ├── newfiledialog.py # Dialog for new pages
-    ├── safewrite.py     # Saving notes and settings safely
-    ├── editpage.py      # Document editor
-    ├── notegit.py       # Git integration
-    ├── converter.py     # Conversion of AsciiDoc to HTML
-    ├── background.py    # Slow work in another thread
-    ├── safeasciidoc.py  # AsciiDoc without commands, includes and scripts
-    ├── search.py        # Weighted full-text search
-    ├── textcache.py     # Cache for the text of pages
-    ├── links.py         # Finding and resolving links
-    ├── wikipages.py     # Maintenance page, folder overview
-    ├── templates.py     # Content of new pages
-    ├── commitbrowser.py # Commit list
-    ├── historyviewer.py # Versions of a file
-    ├── gitconfig.py     # Git remotes and user
-    ├── docbrowser.py    # Document selector
-    ├── graphview.py     # Graph of pages and links
-    └── data/            # Logo, D3, template for .gitignore
-```
+### Files
+
+| File in `vaultnotebook/` | Content |
+|---|---|
+| `main.py` | Main window, coordinates the parts below |
+| `projects.py` | Projects and settings |
+| `pagecontroller.py` | Showing pages, links, breadcrumb, PDF export |
+| `searchcontroller.py` | Search box |
+| `gitcontroller.py` | Opening the repository, sync state, git dialogs |
+| `newfiledialog.py` | Dialog for new pages |
+| `editpage.py` | Editor |
+| `notegit.py` | Git access, sync in a background thread |
+| `converter.py`, `safeasciidoc.py` | AsciiDoc conversion without running anything from a page |
+| `background.py` | Slow work in another thread |
+| `search.py`, `textcache.py` | Search and its cache |
+| `links.py` | Finding and resolving links |
+| `wikipages.py` | Maintenance page, folder overview |
+| `templates.py` | Content of new pages |
+| `graphview.py` | Graph |
+| `safewrite.py` | Saving notes and settings safely |
+| `historyviewer.py`, `commitbrowser.py` | Version history and commit list |
+| `gitconfig.py`, `docbrowser.py` | Dialogs for git settings and file selection |
 
 ### Class Hierarchy
 
@@ -214,49 +217,6 @@ text_cache = TextCache()  # Module-level singleton
 
 def search_files(...):
     text_cache.get_file_content(path)
-```
-
-## Testing Strategy
-
-### Unit Tests Needed
-
-1. **converter.py, search.py, textcache.py**
-   - Test AsciiDoc conversion
-   - Test search relevance scoring
-   - Test cache behavior
-
-2. **notegit.py**
-   - Test repository initialization
-   - Test file operations
-   - Mock Git commands
-
-3. **editpage.py**
-   - Test file loading
-   - Test save operations
-   - Test signal emissions
-
-### Integration Tests Needed
-
-1. Full workflow: Create project → Edit file → Save → View
-2. Search across multiple files
-3. Git push/pull with mock remote
-
-### Example Test Structure
-
-```python
-import pytest
-from vaultnotebook.search import compute_relevance_score
-
-
-def test_filename_match():
-    score = compute_relevance_score("test", "test.adoc", "content")
-    assert score > 0
-
-
-def test_heading_match():
-    text = "== Test Heading\n\nSome content"
-    score = compute_relevance_score("test", "doc.adoc", text)
-    assert score > 5.0  # Should have high score
 ```
 
 ## Performance Optimization
@@ -405,18 +365,13 @@ repeated search performance by 10-100x.
 Closes #123
 ```
 
-## Release Checklist
+## Releasing
 
-- [ ] All tests passing
-- [ ] Version number updated
-- [ ] CHANGELOG.md updated
-- [ ] Documentation reviewed
-- [ ] Dependencies updated in pyproject.toml
-- [ ] Code formatted with ruff
-- [ ] Type hints checked with mypy
-- [ ] Security scan completed
-- [ ] Performance benchmarks run
-- [ ] Git tag created
+1. Set the version in `pyproject.toml` and add it to the `<releases>` in
+   `flatpak/io.github.vaultecki.VaultNotebook.metainfo.xml`.
+2. Give the *Unreleased* section in `CHANGELOG.md` the version and merge to `main`.
+3. Publish a release on GitHub with the tag `v<version>`. The Flatpak is then
+   built, tested and attached to the release.
 
 ## Resources
 
@@ -427,4 +382,4 @@ Closes #123
 
 ---
 
-**Last Updated**: 2026-12-28
+**Last Updated**: 2026-12-29

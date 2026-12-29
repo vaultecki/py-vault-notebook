@@ -7,6 +7,7 @@ import logging
 import os
 import pathlib
 import sys
+from collections.abc import Callable
 from typing import Any
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -19,7 +20,15 @@ from vaultnotebook.searchcontroller import SearchController
 
 logger = logging.getLogger(__name__)
 
+APP_NAME = "VaultNotebook"
 LOGO_FILE = pathlib.Path(__file__).resolve().parent / "data" / "logo.svg"
+
+# Colors of the desktop, so it fits light and dark themes
+MAIN_BUTTON_STYLE = (
+    "QPushButton { background: palette(highlight); color: palette(highlighted-text); "
+    "font-weight: bold; border: none; border-radius: 4px; padding: 5px 16px; }"
+    "QPushButton:focus { border: 1px solid palette(window-text); }"
+)
 
 
 class Notebook(QtWidgets.QMainWindow):
@@ -27,7 +36,7 @@ class Notebook(QtWidgets.QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("Notebook")
+        self.setWindowTitle(APP_NAME)
         self._closed = False
 
         self.projects = ProjectManager()
@@ -125,7 +134,6 @@ class Notebook(QtWidgets.QMainWindow):
         """Initialize the user interface."""
         vbox = QtWidgets.QVBoxLayout()
         hbox = QtWidgets.QHBoxLayout()
-        hbox2 = QtWidgets.QHBoxLayout()
 
         # Project dropdown
         self.project_drop_down.setMinimumWidth(130)
@@ -142,66 +150,37 @@ class Notebook(QtWidgets.QMainWindow):
 
         self.project_drop_down.currentTextChanged.connect(self.on_project_change)
 
-        # Search box
-        hbox.addWidget(self.search.search_box)
-
-        # Search button
-        search_button = QtWidgets.QPushButton("🔎")
-        hbox.addWidget(search_button)
-        search_button.clicked.connect(self.search.search_all)
-
-        # Commits button
-        open_git_button = QtWidgets.QPushButton("Commits")
-        hbox.addWidget(open_git_button)
-        open_git_button.clicked.connect(self.git.show_commits)
-
-        # Git config button
-        git_config_button = QtWidgets.QPushButton("⚙️")
-        git_config_button.setToolTip("Git configuration - remotes and user")
-        hbox.addWidget(git_config_button)
-        git_config_button.clicked.connect(self.git.show_config)
-
-        # Special page button
-        special_button = QtWidgets.QPushButton("🔧")
-        special_button.setToolTip("Wiki maintenance - orphaned and wanted pages")
-        hbox.addWidget(special_button)
-        special_button.clicked.connect(self.pages.show_maintenance_page)
-
-        # Graph view button
-        graph_button = QtWidgets.QPushButton("📊")
-        graph_button.setToolTip("Graph view - visualize the wiki structure")
-        hbox.addWidget(graph_button)
-        graph_button.clicked.connect(self.pages.show_graph)
-
-        # Add/New project button
-        add_project_button = QtWidgets.QPushButton("Add / New Project", self)
-        hbox2.addWidget(add_project_button)
-        add_project_button.clicked.connect(self.create_new_project)
-
-        # Export button
-        export_button = QtWidgets.QPushButton("Export", self)
-        hbox2.addWidget(export_button)
-        export_button.clicked.connect(self.pages.export_pdf)
-
-        # Edit button
-        edit_page_button = QtWidgets.QPushButton("Edit Page", self)
-        hbox2.addWidget(edit_page_button)
-        edit_page_button.clicked.connect(self.on_click_edit_page)
-
         # Back button
-        page_back_btn = QtWidgets.QPushButton("Back", self)
-        hbox2.addWidget(page_back_btn)
-        page_back_btn.clicked.connect(self.pages.go_back)
+        back_button = QtWidgets.QPushButton("← Back")
+        back_button.setToolTip("Go back to the previous page (Alt+Left)")
+        back_button.setShortcut(QtGui.QKeySequence("Alt+Left"))
+        back_button.clicked.connect(self.pages.go_back)
+        hbox.addWidget(back_button)
 
-        # Help button
-        help_button = QtWidgets.QPushButton("Help", self)
-        help_button.setToolTip("Open the manual")
-        hbox2.addWidget(help_button)
-        help_button.clicked.connect(self.pages.show_manual)
+        # Search
+        hbox.addWidget(self.search.search_box, 1)
+        search_button = QtWidgets.QPushButton("Search")
+        search_button.setToolTip("Search all pages (Enter)")
+        search_button.clicked.connect(self.search.search_all)
+        hbox.addWidget(search_button)
+        search_shortcut = QtGui.QShortcut(QtGui.QKeySequence("Ctrl+F"), self)
+        search_shortcut.activated.connect(self.search.focus)
+
+        # Edit button, the most important one
+        edit_page_button = QtWidgets.QPushButton("Edit Page")
+        edit_page_button.setToolTip("Open the current page in the editor (Ctrl+E)")
+        edit_page_button.setShortcut(QtGui.QKeySequence("Ctrl+E"))
+        edit_page_button.setStyleSheet(MAIN_BUTTON_STYLE)
+        edit_page_button.clicked.connect(self.on_click_edit_page)
+        hbox.addWidget(edit_page_button)
+
+        # Everything that is needed less often
+        menu_button = QtWidgets.QPushButton("Menu")
+        menu_button.setMenu(self._create_menu(menu_button))
+        hbox.addWidget(menu_button)
 
         # Layout assembly
         vbox.addLayout(hbox)
-        vbox.addLayout(hbox2)
         vbox.addWidget(self.pages.breadcrumb)
         vbox.addWidget(self.pages.web_engine_view, 1)
 
@@ -214,6 +193,37 @@ class Notebook(QtWidgets.QMainWindow):
         self.setGeometry(geometry[0], geometry[1], geometry[2], geometry[3])
 
         logger.info("Main window widgets created")
+
+    def _create_menu(self, parent: QtWidgets.QWidget) -> QtWidgets.QMenu:
+        """Create the menu of the main window.
+
+        Args:
+            parent: Button the menu belongs to
+        """
+        groups: list[list[tuple[str, str, Callable[[], None]]]] = [
+            [("Export as PDF …", "", self.pages.export_pdf)],
+            [
+                ("Graph of all pages", "", self.pages.show_graph),
+                ("Maintenance", "", self.pages.show_maintenance_page),
+                ("Commits", "", self.git.show_commits),
+            ],
+            [
+                ("Add / New Project …", "", self.create_new_project),
+                ("Git settings …", "", self.git.show_config),
+            ],
+            [("Help", "F1", self.pages.show_manual)],
+        ]
+        menu = QtWidgets.QMenu(parent)
+        for group in groups:
+            menu.addSeparator()
+            for text, shortcut, function in group:
+                action = menu.addAction(text)
+                action.setShortcut(QtGui.QKeySequence(shortcut))
+                # The signal passes on an argument that the functions do not expect
+                action.triggered.connect(lambda _checked=False, function=function: function())
+                # Shortcuts only work in a visible widget, and the menu is closed
+                self.addAction(action)
+        return menu
 
     def create_new_project(self) -> None:
         """Create or add a new project."""
@@ -302,6 +312,8 @@ class Notebook(QtWidgets.QMainWindow):
     def on_click_edit_page(self) -> None:
         """Open editor for current page."""
         logger.info("Edit clicked")
+        if self._closed:
+            return  # The button reacts to its shortcut with a delay
 
         project_name = self.projects.current_name
         project = self.projects.current
@@ -425,5 +437,5 @@ def run() -> None:
     logging.basicConfig(
         level=logging.DEBUG, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
     )
-    logger.info("Starting Notebook application")
+    logger.info(f"Starting {APP_NAME}")
     NotebookApp().run()

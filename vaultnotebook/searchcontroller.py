@@ -35,6 +35,16 @@ class SearchController(QtCore.QObject):
         self.search_box.setEditable(True)
         self.search_box.setInsertPolicy(QtWidgets.QComboBox.InsertPolicy.NoInsert)
         self.search_box.currentTextChanged.connect(self.search_page)
+        line_edit = self.search_box.lineEdit()
+        if line_edit:
+            line_edit.setPlaceholderText("Search …")
+            line_edit.returnPressed.connect(self.search_all)
+
+    def focus(self) -> None:
+        """Let the user type a new search text."""
+        self.search_box.setFocus()
+        if line_edit := self.search_box.lineEdit():
+            line_edit.selectAll()
 
     def search_page(self) -> None:
         """Search in current page."""

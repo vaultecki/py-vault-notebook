@@ -72,21 +72,16 @@ git repository yet, one is created, together with a start page `index.asciidoc`.
 ## Usage
 
 The [manual](vaultnotebook/data/manual/manual.adoc) explains everything step by
-step. In the app, *Help* opens it. This is the short version:
+step. In the app, *Menu › Help* or `F1` opens it. This is the short version:
 
 ### Toolbar
 
 | Button | Function |
 |---|---|
-| 🔎 | Search all pages for the text in the search box |
-| Commits | Last 50 commits of the project |
-| ⚙️ | Git remotes, and the name and email used for commits |
-| 🔧 | Maintenance page: orphaned files and missing link targets |
-| 📊 | Graph of all pages, click a node to open the page |
-| Add / New Project | Add a folder as a project |
-| Export | Save the current page as PDF |
-| Edit Page | Open the current page in the editor |
-| Help | The manual |
+| ← Back | Previous page, also `Alt+Left` |
+| Search box | Finds text on the current page while you type. `Enter` or *Search* searches all pages |
+| Edit Page | Open the current page in the editor, also `Ctrl+E` |
+| Menu | PDF export, graph, maintenance page, commits, projects, git settings and help |
 
 The path above the page is clickable. A folder opens its index page, or a list
 of its files if it has none.
@@ -141,51 +136,8 @@ The file holds the list of projects and window positions, no notes.
 
 ## Development
 
-```bash
-python -m pip install --upgrade pip    # --group needs pip 25.1 or newer
-pip install -e . --group dev
-pytest                # tests
-ruff check .          # code style and likely bugs
-ruff format .         # formatting
-mypy                  # types
-```
-
-With `-e` the app runs from this folder, so changes take effect without
-installing again. All checks also run on GitHub for every pull request.
-
-### Releasing
-
-1. Set the version in `pyproject.toml` and add it to the `<releases>` in
-   `flatpak/io.github.vaultecki.VaultNotebook.metainfo.xml`.
-2. Update `CHANGELOG.md` and merge to `main`.
-3. Publish a release on GitHub with the tag `v<version>`. The Flatpak is then
-   built, tested and attached to the release.
-
-The tests need no display and use neither your settings nor your notes.
-
-| File in `vaultnotebook/` | Content |
-|---|---|
-| `main.py` | Main window, coordinates the parts below |
-| `projects.py` | Projects and settings |
-| `pagecontroller.py` | Showing pages, links, breadcrumb, PDF export |
-| `searchcontroller.py` | Search box |
-| `gitcontroller.py` | Opening the repository, sync state, git dialogs |
-| `newfiledialog.py` | Dialog for new pages |
-| `editpage.py` | Editor |
-| `notegit.py` | Git access, sync in a background thread |
-| `converter.py`, `safeasciidoc.py` | AsciiDoc conversion without running anything from a page |
-| `background.py` | Slow work in another thread |
-| `search.py`, `textcache.py` | Search and its cache |
-| `links.py` | Finding and resolving links |
-| `wikipages.py` | Maintenance page, folder overview |
-| `templates.py` | Content of new pages |
-| `graphview.py` | Graph |
-| `safewrite.py` | Saving notes and settings safely |
-| `historyviewer.py`, `commitbrowser.py` | Version history and commit list |
-| `gitconfig.py`, `docbrowser.py` | Dialogs for git settings and file selection |
-
-More details are in [DEVELOPMENT.md](DEVELOPMENT.md), changes in
-[CHANGELOG.md](CHANGELOG.md).
+[DEVELOPMENT.md](DEVELOPMENT.md) explains how to run the tests, how the code is organized
+and how a release is made. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ### Ideas
 

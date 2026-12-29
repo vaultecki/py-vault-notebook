@@ -888,3 +888,25 @@ def test_start_page_cannot_be_renamed(window, monkeypatch):
     window.actions_for_page.rename_page()
     window.actions_for_page.delete_page()
     assert len(messages) == 2
+
+
+def test_pdf_export_leaves_no_connections(window, tmp_path, monkeypatch):
+    targets = [tmp_path / "1.pdf", tmp_path / "2.pdf"]
+    names = iter(targets)
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a: (str(next(names)), ""))
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a: pytest.fail(a[-1]))
+    page = window.pages.web_page
+    signals = ("pdfPrintingFinished(QString,bool)", "loadStarted()")
+
+    def connections():
+        return [page.receivers(QtCore.SIGNAL(signal)) for signal in signals]
+
+    before = connections()
+    window.pages.export_pdf()
+    assert connections() == before
+    # Loading a page after an export is no failed export
+    window.pages.load_page("sub/a.adoc")
+    assert wait_until(lambda: heading(window) == "PageA")
+    window.pages.export_pdf()
+    assert connections() == before
+    assert all(target.read_bytes().startswith(b"%PDF") for target in targets)

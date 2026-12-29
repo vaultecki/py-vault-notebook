@@ -183,12 +183,13 @@ def _install() -> None:
         return original_system(name, args, is_macro, attrs)
 
     def parse_attributes(attrs: str, output_dict: dict[str, Any]) -> None:
-        """Fix an error of asciidoc-py: a text such as a Windows path made a page unusable."""
+        """Fix an error of asciidoc-py: some texts in [...] made a page unusable."""
         try:
             original_parse_attributes(attrs, output_dict)
-        except TypeError:
-            # It reads the texts like Python code, in which \U starts a special character
-            with contextlib.suppress(TypeError):
+        except (AssertionError, TypeError):
+            # There is nothing but spaces or commas, or a Windows path: it reads the texts
+            # like Python code, in which \U starts a special character
+            with contextlib.suppress(AssertionError, TypeError):
                 original_parse_attributes(attrs.replace("\\", "\\\\"), output_dict)
             output_dict["0"] = attrs
 

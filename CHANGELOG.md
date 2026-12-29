@@ -1,5 +1,11 @@
 # Changelog - VaultNotebook
 
+## Unreleased
+
+### Fixed
+- Brackets that contain only a space or a comma, for example `link:page.adoc[ ]`, made the whole page
+  unusable
+
 ## Version 0.5.0 - 2026-12-29
 
 ### Added
